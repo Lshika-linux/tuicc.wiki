@@ -23,13 +23,11 @@ Two input shapes are accepted: a **named special** (`Left`, `Right`, `Up`, `Down
 
 ## What's configurable, and what isn't (yet)
 
-`left`, `right`, `up`, `down`, `tab`, `confirm`, and `quit` are all read from `[navigation.keys]` in your config — see [Config Reference](Config-Reference#navigationkeys) for the full table.
+`left`, `right`, `up`, `down`, `tab`, `switch_module`, `confirm`, and `quit` are all read from `[navigation.keys]` in your config — see [Config Reference](Config-Reference#navigationkeys) for the full table.
 
-**`Shift+Tab` (module switching) is currently hardcoded** to `curses.KEY_BTAB` in `main.py`, not one of the configurable actions above. This is a known inconsistency, not an intentional design choice — everything else went through the same config-driven resolution, and this one didn't yet.
+**The confirm dialog's `y`/`n` keys are still hardcoded** (`ord("y")`, `ord("n")`) in `main.py`'s `pending_confirm` handling, separate from the `[navigation.keys]` table entirely — this is the one remaining gap.
 
-**The confirm dialog's `y`/`n` keys are also hardcoded** (`ord("y")`, `ord("n")`) in `main.py`'s `pending_confirm` handling, separate from the `[navigation.keys]` table entirely.
-
-If you want vim-style navigation, you can remap the four directional keys and Tab/Enter today; Shift+Tab and the confirm-dialog keys will need to stay as-is until that gap closes.
+If you want vim-style navigation, you can remap every key covered above today; the confirm-dialog's y/n keys will need to stay as-is until that gap closes.
 
 ## How a keypress becomes an action
 
@@ -37,7 +35,7 @@ This is worth understanding if you're debugging unexpected navigation behavior, 
 
 **Tab** cycles through items *within the currently active module* — `ordered` (the full navigable item list) is filtered down to just the items whose `id` prefix matches `ctx.active_module`, then advances to the next one with wraparound.
 
-**Shift+Tab** switches which module is "active" — cycles through the module names present in your current layout preset, and jumps selection to the first item in the newly-active module.
+**`switch_module` (Shift+Tab by default)** switches which module is "active" — cycles through the module names present in your current layout preset, and jumps selection to the first item in the newly-active module.
 
 **Arrow keys** behave differently depending on what's currently selected:
 - If the selected item is a `"window"` (in the preview) and the direction is left/right, tuicc first tries `_sibling_in_same_group()` — the predictable left-to-right order within the preview, not spatial search. See [Architecture: Spatial vs. linear navigation](Architecture#spatial-vs-linear-navigation) for why.
