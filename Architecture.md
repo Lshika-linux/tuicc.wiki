@@ -32,7 +32,7 @@ Every `draw()`/`nav_items()` call takes the same two things: the module's box, a
 
 ```mermaid
 flowchart TB
-    sway["sway (WM)"] --> provider["SwayProvider"]
+    wm["your WM (sway, i3, ...)"] --> provider["Provider (SwayProvider / I3Provider / ...)"]
     config["config.toml"] --> cfgpy["config.py"]
     provider --> loop["main.py loop"]
     cfgpy --> loop
@@ -64,4 +64,4 @@ The fix wasn't a better spatial algorithm — it was recognizing that windows *w
 
 ## Directory structure
 
-See the [main README](https://github.com/Lshika-linux/tuicc/blob/main/README.md#project-structure) for the file-by-file layout — it's kept there since it needs to stay in sync with the actual repo and duplicating it here would just create two places to update.
+See the [[main README](https://github.com/Lshika-linux/tuicc/blob/main/README.md#project-structure)](https://github.com/Lshika-linux/tuicc/blob/main/README.md#project-structure) for the file-by-file layout — it's kept there since it needs to stay in sync with the actual repo and duplicating it here would just create two places to update.
