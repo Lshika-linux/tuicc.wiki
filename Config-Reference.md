@@ -94,6 +94,7 @@ right = "Right"
 up = "Up"
 down = "Down"
 tab = "Tab"
+switch_module = "Shift+Tab"
 confirm = "Enter"
 quit = "q"
 ```
@@ -102,12 +103,13 @@ quit = "q"
 |---|---|
 | `left`, `right`, `up`, `down` | Move selection within the active module (predictable left-to-right order for preview windows), or between modules when there's nowhere further to go in the current one. |
 | `tab` | Cycle through items in the currently active module. |
+| `switch_module` | Switch which module is "active" (cycles through the modules in your current layout preset). |
 | `confirm` | Activate the selected item — switch workspace, focus a window, or run a quick action (prompting first if the action has `confirm = true`). |
 | `quit` | Exit tuicc without doing anything (or cancel a pending confirm prompt). |
 
 Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`) or any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own.
 
-**Shift+Tab** is hardcoded to switch the active module (cycling through whichever modules your current layout preset includes) — it isn't currently one of the configurable actions above, unlike the rest of the navigation keys.
+**The confirm dialog's `y`/`n` keys are still hardcoded**, separate from this table — see [Keybindings](Keybindings) for the current state of that gap.
 
 ---
 
