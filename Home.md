@@ -4,6 +4,9 @@ This is the deep-dive documentation for [tuicc](https://github.com/Lshika-linux/
 
 ## Pages
 
+
+- **[Getting Started](Getting Started)** — If you just thought "this is cool, and I wanna try it, but I'm new to all of this / dont really understand what's going on.." Don't worry, I care and wanna help you to use tuicc <3, the page for you is here 
+
 - **[Architecture](Architecture)** — how the core (provider layer, layout engine, input routing) fits together, the RenderContext pattern, and why certain design decisions (floating window handling, spatial vs. linear navigation) ended up the way they did.
 - **[Config Reference](Config-Reference)** — every section of `config.toml`, every accepted value, with examples. If you're customizing tuicc and the inline config comments aren't enough, this is the next stop.
 - **[Writing a WM Provider](Writing-a-WM-Provider)** — a deeper walkthrough than the README's version, including a step-by-step look at building one against a real WM's IPC, and how to handle window layouts that don't map cleanly onto sway's model.
