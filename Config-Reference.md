@@ -1,18 +1,4 @@
-<!-- obsidian --><h1 data-heading="Config Reference">Config Reference</h1>
-<p>Your config lives at <code>~/.config/tuicc/config.toml</code>. If it's missing, tuicc creates it by copying the packaged default the first time it runs — you always have a real, editable file with sensible defaults, never a hidden in-memory fallback.</p>
-<p><strong>If you add or edit sections here and tuicc throws a <code>KeyError</code> on startup</strong>, your existing config is probably out of date with a newer packaged default (a new section was added since your config was generated). Delete <code>~/.config/tuicc/config.toml</code> and run tuicc again to regenerate it with the current defaults, then reapply your customizations. There's no automatic migration yet — this is a known, not-yet-solved gap.</p>
-<hr>
-<h2 data-heading="&#x60;[layout]&#x60;"><code>[layout]</code></h2>
-<pre><code class="language-toml">[layout]
-preset = 1
-</code></pre>
-
-Key | Type | Description
--- | -- | --
-preset | integer | Which layout preset to use. Presets live in src/tuicc/presets/<N>.toml and define where each module sits on screen, as ratios (0..1) of the whole terminal — independent of your actual terminal size.
-
-
-<p>Commands run through your shell, so anything you could type in a terminal works — including chained commands, though keep in mind tuicc doesn't wait for or report on the command's success/failure; it exits immediately after launching it.</p># Config Reference
+# Config Reference
 
 Your config lives at `~/.config/tuicc/config.toml`. If it's missing, tuicc creates it by copying the packaged default the first time it runs — you always have a real, editable file with sensible defaults, never a hidden in-memory fallback.
 
@@ -57,7 +43,7 @@ provider = "sway"
 
 | Key | Type | Description |
 |---|---|---|
-| `provider` | string | Which WM provider to use. Built in: `sway`, `i3`. See [[Writing a WM Provider](https://github.com/Lshika-linux/tuicc/wiki/Config-Reference/Writing-a-WM-Provider)](Writing-a-WM-Provider) to add your own — once registered in `providers/registry.py`, its name becomes valid here. |
+| `provider` | string | Which WM provider to use. Built in: `sway`, `i3`. See [Writing a WM Provider](Writing-a-WM-Provider) to add your own — once registered in `providers/registry.py`, its name becomes valid here. |
 
 ---
 
@@ -90,7 +76,7 @@ Every role accepts one of four formats:
 |---|---|
 | `background` | Overall background. Almost always `"inherit"`. |
 | `border` | Default box outline color for modules and items. |
-| `border_selected` | Outline color for the currently *active module* (the one Shift+Tab last landed on) — see [[Keybindings](https://github.com/Lshika-linux/tuicc/wiki/Config-Reference/Keybindings)](Keybindings). |
+| `border_selected` | Outline color for the currently *active module* (the one Shift+Tab last landed on) — see [Keybindings](Keybindings). |
 | `text` | Default, unselected text. |
 | `accent` | Highlight color — currently used for floating window boxes in the preview. |
 | `selected` | Text/border color for the currently selected item within a module. |
@@ -123,7 +109,7 @@ quit = "q"
 
 Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`) or any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own.
 
-**The confirm dialog's `y`/`n` keys are still hardcoded**, separate from this table — see [[Keybindings](https://github.com/Lshika-linux/tuicc/wiki/Config-Reference/Keybindings)](Keybindings) for the current state of that gap.
+**The confirm dialog's `y`/`n` keys are still hardcoded**, separate from this table — see [Keybindings](Keybindings) for the current state of that gap.
 
 ---
 
