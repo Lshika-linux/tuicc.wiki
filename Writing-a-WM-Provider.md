@@ -58,9 +58,14 @@ class Provider(ABC):
     @abstractmethod
     def focus_window(self, window_id: str) -> None:
         """Switch the WM's focus to the given window."""
+
+    @abstractmethod
+    def move_window_to_region(self, window_id: str, region_id: str) -> None:
+        """Move the given window to the given region, without changing
+        which region is currently visible."""
 ```
 
-Three methods. `get_state()` is the one that does the real translation work; the two `focus_*` methods just need to know how to tell your WM "switch to this."
+Four methods. `get_state()` is the one that does the real translation work; `focus_region`/`focus_window`/`move_window_to_region` just need to know how to tell your WM "switch to this" or "move that there" — `move_window_to_region` exists specifically for the launcher: it spawns an app normally, waits for the new window to appear, then moves it onto whichever workspace the sidebar currently has selected, without switching your visible focus away from what you were doing.
 
 ## The model you're translating into
 
@@ -134,6 +139,41 @@ def _leaf_to_window(leaf, ws_rect, floating):
     )
 
 
+def parse_tree(tree) -> WMState:
+    """Convert an i3ipc tree into tuicc's generic WMState.
+
+    Pure function: no IPC, no side effects. Takes an i3ipc Con node so it
+    can be tested against recorded fixtures without a running compositor.
+    """
+    focused_leaf = tree.find_focused()
+    focused_ws_num = None
+    if focused_leaf:
+        ws = focused_leaf.workspace()
+        if ws:
+            focused_ws_num = ws.num
+
+    regions = []
+    for workspace in tree.workspaces():
+        windows = []
+        ws_rect = workspace.rect
+
+        for leaf in workspace.leaves():
+            windows.append(_leaf_to_window(leaf, ws_rect, floating=False))
+
+        for leaf in workspace.floating_nodes:
+            windows.append(_leaf_to_window(leaf, ws_rect, floating=True))
+
+        regions.append(Region(
+            id=str(workspace.num),
+            name=workspace.name,
+            windows=windows,
+            focused=(workspace.num == focused_ws_num),
+        ))
+
+    focused_region_id = str(focused_ws_num) if focused_ws_num is not None else None
+    return WMState(regions=regions, focused_region_id=focused_region_id)
+
+
 class SwayProvider(Provider):
     def __init__(self, conn=None):
         self.conn = conn or Connection()
@@ -144,37 +184,11 @@ class SwayProvider(Provider):
     def focus_window(self, window_id: str) -> None:
         self.conn.command(f"[con_id={window_id}] focus")
 
+    def move_window_to_region(self, window_id: str, region_id: str) -> None:
+        self.conn.command(f"[con_id={window_id}] move container to workspace number {region_id}")
+
     def get_state(self) -> WMState:
-        tree = self.conn.get_tree()
-
-        focused_leaf = tree.find_focused()
-        focused_ws_num = None
-        if focused_leaf:
-            ws = focused_leaf.workspace()
-            if ws:
-                focused_ws_num = ws.num
-
-        regions = []
-        for workspace in tree.workspaces():
-            windows = []
-            ws_rect = workspace.rect
-
-            for leaf in workspace.leaves():
-                windows.append(_leaf_to_window(leaf, ws_rect, floating=False))
-
-            for leaf in workspace.floating_nodes:
-                windows.append(_leaf_to_window(leaf, ws_rect, floating=True))
-
-            regions.append(Region(
-                id=str(workspace.num),
-                name=workspace.name,
-                windows=windows,
-                focused=(workspace.num == focused_ws_num),
-            ))
-
-        focused_region_id = str(focused_ws_num) if focused_ws_num is not None else None
-
-        return WMState(regions=regions, focused_region_id=focused_region_id)
+        return parse_tree(self.conn.get_tree())
 ```
 
 ### `i3.py`
@@ -265,6 +279,9 @@ class I3Provider(Provider):
     def focus_window(self, window_id: str) -> None:
         self.conn.command(f"[con_id={window_id}] focus")
 
+    def move_window_to_region(self, window_id: str, region_id: str) -> None:
+        self.conn.command(f"[con_id={window_id}] move container to workspace number {region_id}")
+
     def get_state(self) -> WMState:
         return parse_tree(self.conn.get_tree())
 ```
@@ -274,9 +291,9 @@ Three concrete differences, and why each exists:
 - **`_unwrap_floating`** — i3 nests every floating window inside a `floating_con` container that holds none of the window's own properties (no `app_id`, no `name`, no `rect` that matches the actual window). The real data is one level down, in `node.nodes[0]`. Sway skips this step entirely because it flattens floating windows before you ever see them.
 - **`app_id` order flipped** — `leaf.window_class or leaf.app_id` instead of sway's `leaf.app_id or leaf.window_class`. i3 is X11-based and never has `app_id`; falling through to `"unknown"` without checking `window_class` first would silently discard real data i3 actually provides.
 - **De-duplication against `floating_nodes`** — this is the one that would have shipped as a real bug. i3's `workspace.leaves()` returns floating windows *in addition to* tiled ones, so naively porting sway's two-loop structure produces every floating window twice: once correctly flagged `floating=True` from the `floating_nodes` loop, once incorrectly flagged `floating=False` from `leaves()`. The fix is computing `floating_ids` once, up front, and skipping those ids in the `leaves()` loop.
-- **`focus_region` uses `"workspace number {id}"`, not `"workspace {id}"`** — both sway and i3 will *create a new workspace* if the argument doesn't exactly match an existing workspace's full name (which can include free text, not just a number, e.g. `"3: web"`). Prefixing with `number` tells the WM "match by numeric id, ignore any trailing name," which is almost always what you want when `region_id` came from tuicc's own model rather than from the user typing a name.
+- **`focus_region` uses `"workspace number {id}"`, not `"workspace {id}"`** — both sway and i3 will *create a new workspace* if the argument doesn't exactly match an existing workspace's full name (which can include free text, not just a number, e.g. `"3: web"`). Prefixing with `number` tells the WM "match by numeric id, ignore any trailing name," which is almost always what you want when `region_id` came from tuicc's own model rather than from the user typing a name. `move_window_to_region`'s command is identical between the two providers — both use the same `"move container to workspace number {region_id}"` syntax.
 
-If you're targeting a wlroots-based WM (sway, or a sway fork like `scroll`), start from `sway.py`. If you're targeting anything else speaking i3's IPC protocol (i3 itself, or a fork like `scroll`, which speaks a superset of it), start from `i3.py` and read the four differences above as a checklist of things to re-verify for your specific WM, not as universal truths — a different i3-family WM might handle floating windows differently again.
+If you're targeting a wlroots-based WM (sway, or a sway fork like `scroll`), start from `sway.py`. If you're targeting anything else speaking i3's IPC protocol (i3 itself, or another i3-compatible fork), start from `i3.py` and read the four differences above as a checklist of things to re-verify for your specific WM, not as universal truths — a different i3-family WM might handle floating windows differently again.
 
 Notice in both files that `_leaf_to_window()` is a plain, local helper function — not imported from anywhere else, not shared infrastructure. Providers are meant to be self-contained and readable top to bottom, usable as a copy-paste starting template. If you need a small helper, write it inside your own provider file rather than importing one from `sway.py`, `i3.py`, or elsewhere.
 
