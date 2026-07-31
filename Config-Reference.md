@@ -68,6 +68,20 @@ total_workspaces = 10
 | `provider` | string | Which WM provider to use. Built in: `sway`, `i3`. See [Writing a WM Provider](Writing-a-WM-Provider) to add your own — once registered in `providers/registry.py`, its name becomes valid here. |
 | `total_workspaces` | integer | How many workspace slots the sidebar always shows, regardless of how many are actually in use. Empty slots render thin; occupied ones grow to list every window. |
 
+**Not a config.toml key, but a required setup step:** tuicc needs to run **floating**, not tiled, or it'll still reserve its slot in your tiling split even after it filters itself out of its own window list (see [Architecture](Architecture#1-wm-provider-layer)). Add a rule to your WM config — for sway/i3:
+
+```
+for_window [app_id="tuicc"] floating enable
+```
+
+If you also want it fullscreen, `floating enable` must come **before** `fullscreen enable` in the same rule, not after — applying fullscreen to a still-tiled window behaves differently than fullscreen on a floating one:
+
+```
+for_window [app_id="tuicc"] floating enable, fullscreen enable
+```
+
+This also means launching tuicc via a plain `python main.py` in whatever terminal you happen to have open won't get the `app_id` this rule matches against — you'll want something like `kitty --class=tuicc -e /path/to/.venv/bin/python main.py` (adjust for your terminal/venv), so the window actually reports `app_id="tuicc"` for the rule to catch. `main.py` currently resolves its own `src/` import path relative to wherever it's launched from, so a `--directory` (or equivalent, for other terminals) pointing at the tuicc checkout is worth adding to the same command if you're not launching from inside that folder already.
+
 ---
 
 ## `[theme]`
