@@ -12,6 +12,8 @@ A `Provider` translates whatever your window manager reports into tuicc's generi
 
 The model uses **normalized coordinates** (0..1, relative to the containing region) instead of pixels. This one decision is why the rest of tuicc never needs to know your screen resolution, and why the layout engine, preview module, and navigation system all work identically regardless of what's actually plugged into your laptop.
 
+A fifth, non-abstract method — `mark_self()` — exists so tuicc never lists itself as a window in its own sidebar/preview. Called once at startup, it marks tuicc's own window (via sway/i3's native mark IPC command); `get_state()` filters any marked window out before it's ever turned into a `Window`, so every module downstream just sees clean data automatically, with no per-module filtering. It's deliberately not required — a provider for a WM without an equivalent concept can leave it as the default no-op, and tuicc degrades to showing itself in its own preview rather than crashing. See [Writing a WM Provider: Filtering tuicc's own window](Writing-a-WM-Provider#filtering-tuiccs-own-window) for the full reasoning, including why the mark has to be per-process-unique (sway/i3 marks are globally unique across the whole tree, so a shared literal string breaks the moment a second tuicc instance runs).
+
 ### 2. Layout engine
 
 `Layout`/`ModuleBox` (in `layout.py`) describe where each module sits — but not only as ratios anymore. Each box picks one option per dimension:
