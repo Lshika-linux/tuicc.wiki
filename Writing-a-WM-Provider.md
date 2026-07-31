@@ -63,9 +63,16 @@ class Provider(ABC):
     def move_window_to_region(self, window_id: str, region_id: str) -> None:
         """Move the given window to the given region, without changing
         which region is currently visible."""
+
+    def mark_self(self) -> None:
+        """Mark tuicc's own window (called once at startup) so get_state()
+        can filter it out of what it reports — otherwise tuicc would list
+        itself as a window in its own sidebar/preview. NOT abstract — see
+        "Filtering tuicc's own window" below for why, and what a provider
+        for a WM without an equivalent concept should do instead."""
 ```
 
-Four methods. `get_state()` is the one that does the real translation work; `focus_region`/`focus_window`/`move_window_to_region` just need to know how to tell your WM "switch to this" or "move that there" — `move_window_to_region` exists specifically for the launcher: it spawns an app normally, waits for the new window to appear, then moves it onto whichever workspace the sidebar currently has selected, without switching your visible focus away from what you were doing.
+Four required methods, one optional. `get_state()` is the one that does the real translation work; `focus_region`/`focus_window`/`move_window_to_region` just need to know how to tell your WM "switch to this" or "move that there" — `move_window_to_region` exists specifically for the launcher: it spawns an app normally, waits for the new window to appear, then moves it onto whichever workspace the sidebar currently has selected, without switching your visible focus away from what you were doing. `mark_self()` is covered in its own section below, after the two reference providers — it's easier to explain once you've seen how `parse_tree()` actually works.
 
 ## The model you're translating into
 
@@ -117,10 +124,15 @@ Reading one complete working provider beats reading fragments. Reading two — f
 ```python
 """Sway provider — translates sway's IPC tree into tuicc's generic model."""
 
+import os
+
 from i3ipc import Connection
 
 from tuicc.model import Window, Region, WMState
 from tuicc.providers.base import Provider
+
+
+MARK_PREFIX = "_tuicc_self_"
 
 
 def _leaf_to_window(leaf, ws_rect, floating):
@@ -137,6 +149,10 @@ def _leaf_to_window(leaf, ws_rect, floating):
         rect=(x, y, w, h),
         floating=floating,
     )
+
+
+def _is_tuicc_self(leaf) -> bool:
+    return any(m.startswith(MARK_PREFIX) for m in leaf.marks)
 
 
 def parse_tree(tree) -> WMState:
@@ -158,9 +174,13 @@ def parse_tree(tree) -> WMState:
         ws_rect = workspace.rect
 
         for leaf in workspace.leaves():
+            if _is_tuicc_self(leaf):
+                continue
             windows.append(_leaf_to_window(leaf, ws_rect, floating=False))
 
         for leaf in workspace.floating_nodes:
+            if _is_tuicc_self(leaf):
+                continue
             windows.append(_leaf_to_window(leaf, ws_rect, floating=True))
 
         regions.append(Region(
@@ -187,6 +207,9 @@ class SwayProvider(Provider):
     def move_window_to_region(self, window_id: str, region_id: str) -> None:
         self.conn.command(f"[con_id={window_id}] move container to workspace number {region_id}")
 
+    def mark_self(self) -> None:
+        self.conn.command(f"mark --add {MARK_PREFIX}{os.getpid()}")
+
     def get_state(self) -> WMState:
         return parse_tree(self.conn.get_tree())
 ```
@@ -198,10 +221,15 @@ Same shape, same `Provider` contract, same `parse_tree`/class split — but look
 ```python
 """i3 provider — translates i3's IPC tree into tuicc's generic model."""
 
+import os
+
 from i3ipc import Connection
 
 from tuicc.model import Window, Region, WMState
 from tuicc.providers.base import Provider
+
+
+MARK_PREFIX = "_tuicc_self_"
 
 
 def _unwrap_floating(node):
@@ -231,6 +259,10 @@ def _leaf_to_window(leaf, ws_rect, floating):
     )
 
 
+def _is_tuicc_self(leaf) -> bool:
+    return any(m.startswith(MARK_PREFIX) for m in leaf.marks)
+
+
 def parse_tree(tree) -> WMState:
     focused_leaf = tree.find_focused()
     focused_ws_num = None
@@ -253,9 +285,13 @@ def parse_tree(tree) -> WMState:
         for leaf in workspace.leaves():
             if leaf.id in floating_ids:
                 continue
+            if _is_tuicc_self(leaf):
+                continue
             windows.append(_leaf_to_window(leaf, ws_rect, floating=False))
 
         for leaf in floating_leaves:
+            if _is_tuicc_self(leaf):
+                continue
             windows.append(_leaf_to_window(leaf, ws_rect, floating=True))
 
         regions.append(Region(
@@ -282,6 +318,9 @@ class I3Provider(Provider):
     def move_window_to_region(self, window_id: str, region_id: str) -> None:
         self.conn.command(f"[con_id={window_id}] move container to workspace number {region_id}")
 
+    def mark_self(self) -> None:
+        self.conn.command(f"mark --add {MARK_PREFIX}{os.getpid()}")
+
     def get_state(self) -> WMState:
         return parse_tree(self.conn.get_tree())
 ```
@@ -298,6 +337,20 @@ If you're targeting a wlroots-based WM (sway, or a sway fork like `scroll`), sta
 Notice in both files that `_leaf_to_window()` is a plain, local helper function — not imported from anywhere else, not shared infrastructure. Providers are meant to be self-contained and readable top to bottom, usable as a copy-paste starting template. If you need a small helper, write it inside your own provider file rather than importing one from `sway.py`, `i3.py`, or elsewhere.
 
 Also notice `focused` on a `Region` and `focused` on a `Window` are determined by two genuinely different mechanisms here — one from `tree.find_focused()`, one from comparing workspace numbers — and both derive from **the same single lookup** (`focused_ws_num`), computed once at the top, in both providers. An earlier draft of the sway provider computed workspace focus two different, inconsistent ways in two different places; if you're translating a WM with a similarly tree-shaped IPC, watch for that trap — resolve "what's focused" once, and derive everything else from that one answer.
+
+## Filtering tuicc's own window
+
+Without `mark_self()`, tuicc would list itself as a window in its own sidebar and preview — its own terminal window is, after all, a real window your WM knows about. Both reference providers solve this the same way: sway and i3 both support **marks**, arbitrary labels a client can attach to a window over IPC, at runtime, with no cooperation needed from the terminal emulator hosting it.
+
+`mark_self()` is called once, at startup, right after the provider is built — at that moment tuicc's own terminal window is assumed to still be the focused one, so `mark --add <name>` (no criteria prefix = applies to the focused container) reliably marks the right window. `parse_tree()` then skips any leaf carrying a mark starting with that prefix, before it's ever turned into a `Window` — filtered once, at the source, so every module (sidebar, preview, and anything future) automatically gets clean data with no per-module filtering needed.
+
+**Why a prefix with the process's own PID, not a fixed string:** sway(5) states marks must be globally unique — "each identifier can only be set on a single window at a time." A shared literal string like `"tuicc-self"` breaks the moment a second tuicc instance runs: its `mark_self()` call would silently **steal** the mark away from the first instance (marks move, they don't duplicate), so the first instance would immediately stop filtering itself out. Suffixing with `os.getpid()` makes each instance's own mark genuinely unique, so multiple tuicc windows can coexist without stealing each other's mark. Filtering checks the *prefix*, not an exact match, so every instance still correctly excludes every *other* tuicc window too, not just its own — verified with two simultaneously-running instances, each correctly invisible to the other's preview.
+
+**A known, deliberately-unfixed limitation:** this still assumes tuicc's own window is the one currently focused at the moment `mark_self()` runs. Launching several instances in rapid, back-to-back succession (not normal keypress-paced usage) can race that assumption — a not-yet-focused instance could mark a *different* instance's window as "itself." The PID suffix prevents mark *collisions*, not this timing assumption. Fixing it properly would mean identifying "my own window" independent of focus timing (e.g. matching the PID of the terminal process hosting tuicc, walking up the process tree) — real complexity for a race nobody hits under normal, one-keypress-at-a-time usage.
+
+**If your WM has no equivalent concept to marks:** leave `mark_self()` unimplemented. It's not `@abstractmethod` specifically for this — the base class's default is a documented no-op. Your provider will work fully otherwise; tuicc will just show up as an ordinary window in its own sidebar/preview, a known degraded case, not a crash.
+
+**One more thing worth knowing if your WM's own window placement matters here:** filtering tuicc out of the window *list* doesn't, by itself, stop it from occupying space in a tiled split — a filtered-but-still-tiled tuicc window would leave a "hole" in its neighbors' geometry (they were laid out assuming it was there). tuicc's own recommended setup works around this by running floating (a WM config rule, e.g. sway's `for_window [app_id="tuicc"] floating enable`), so it's never part of the tiled tree's space allocation in the first place — this is a WM-config concern for whoever's *running* tuicc, not something your provider needs to solve in code.
 
 ## Handling window layouts that don't map cleanly onto sway's model
 
