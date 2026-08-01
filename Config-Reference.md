@@ -135,6 +135,8 @@ down = "Down"
 tab = "Tab"
 switch_module = "Shift+Tab"
 confirm = "Enter"
+confirm_yes = "y"
+confirm_no = "n"
 ```
 
 | Key | Description |
@@ -143,11 +145,12 @@ confirm = "Enter"
 | `tab` | Cycle through items in the currently active module. |
 | `switch_module` | Switch which module is "active" (cycles through the modules in your current layout preset). |
 | `confirm` | Activate the selected item — switch workspace, focus a window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu/quick action (prompting first if the action has `confirm = true`). |
+| `confirm_yes`, `confirm_no` | Answer a Y/N confirmation dialog. The on-screen hint always reflects whatever you bind here — rebind these and the dialog's text updates to match, no separate step needed. |
 | `insert` | Only used when `[navigation].vim_mode = true` — press this to start typing into the launcher, since ambient typing is disabled in vim mode. |
 
 Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`), any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals.
 
-**There's no dedicated quit key yet.** `Ctrl+C` (an ordinary terminal interrupt, not a tuicc keybind) is the only way to exit without doing anything, for now. The confirm dialog's `y`/`n` keys are also still hardcoded, separate from this table — see [Keybindings](Keybindings) for the current state of both gaps.
+**There's no dedicated quit key yet.** `Ctrl+C` (an ordinary terminal interrupt, not a tuicc keybind) is the only way to exit without doing anything, for now — see [Keybindings](Keybindings) for the current state of this gap.
 
 ---
 
@@ -159,12 +162,14 @@ label = "Lock"
 icon = ""
 command = "swaylock"
 confirm = false
+shell_true = false
 
 [[quick_actions.action]]
 label = "Shutdown"
 icon = ""
 command = "systemctl poweroff"
 confirm = true
+shell_true = false
 ```
 
 Add as many `[[quick_actions.action]]` blocks as you want — each one is a separate entry in the quick-actions module. **Not shown in the default layout preset** — the module exists and works, but is reserved for something more open-ended later. Editing this section won't visibly change anything unless your preset actually places `quick_actions` somewhere.
@@ -172,11 +177,12 @@ Add as many `[[quick_actions.action]]` blocks as you want — each one is a sepa
 | Key | Type | Required | Description |
 |---|---|---|---|
 | `label` | string | yes | Shown in the UI. |
-| `command` | string | yes | Shell command run (via `subprocess.Popen(..., shell=True)`) when you select the action and press confirm. |
+| `command` | string | yes | Command run (via `subprocess.Popen`) when you select the action and press confirm. |
 | `icon` | string | no (defaults to `""`) | Shown before the label, if set. |
 | `confirm` | bool | no (defaults to `false`) | If `true`, pressing confirm shows a Y/N prompt in place of the action list instead of running the command immediately. Use this for anything destructive. |
+| `shell_true` | bool | no (defaults to `false`) | If `false` (the default), `command` runs as plain arguments — no shell involved, so nothing in the string is ever interpreted as shell syntax. Set to `true` only if the command genuinely needs shell syntax (pipes, `;`, `&&`, `$VARS`) — see [SECURITY](https://github.com/Lshika-linux/tuicc/blob/main/SECURITY) for why this is opt-in rather than the default. |
 
-Commands run through your shell, so anything you could type in a terminal works — including chained commands, though keep in mind tuicc doesn't wait for or report on the command's success/failure; it exits immediately after launching it.
+tuicc doesn't wait for or report on the command's success/failure; it exits immediately after launching it.
 
 ---
 
@@ -189,6 +195,7 @@ shortcut = "Ctrl+L"
 icon = ""
 command = "swaylock"
 confirm = false
+shell_true = false
 
 [[power_menu.action]]
 label = "Shutdown"
@@ -197,6 +204,7 @@ icon = ""
 command = "systemctl poweroff"
 confirm = true
 confirm_text = "Shut down now?"
+shell_true = false
 ```
 
 The module actually shown in the default layout — a vertical list, not capped at any fixed number of entries (the old 4-slot grid design was replaced with a plain list, so add as many as you like, limited only by how tall the box is). Same base fields as `quick_actions.action`, plus two more:
@@ -207,6 +215,7 @@ The module actually shown in the default layout — a vertical list, not capped 
 | `command` | string | yes | Same as `quick_actions.action`. |
 | `icon` | string | no | Currently unused by the list-style rendering — kept for a possible future icon mode. |
 | `confirm` | bool | no (defaults to `false`) | Same as `quick_actions.action`. |
+| `shell_true` | bool | no (defaults to `false`) | Same as `quick_actions.action` — see that section above for the full explanation. |
 | `confirm_text` | string | no | A custom confirmation question (e.g. `"Reboot now?"`), shown above the Y/N prompt. Only meaningful when `confirm = true` — otherwise never shown. If omitted (with `confirm = true`), just the plain Y/N prompt shows, no question line. |
 | `shortcut` | string | no | A key (same format as `[navigation.keys]`, typically `"Ctrl+<letter>"`) that runs this action from **anywhere** in the running app, not just when this entry happens to be selected — and shows automatically as a `[^X]`-style prefix next to the label. Omit this entirely if you don't want a shortcut for that action; it's never forced on you. |
 

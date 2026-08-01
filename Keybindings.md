@@ -29,13 +29,11 @@ Three input shapes are accepted:
 
 ## What's configurable, and what isn't (yet)
 
-`left`, `right`, `up`, `down`, `tab`, `switch_module`, `confirm`, and `insert` (only relevant if `[navigation].vim_mode = true`) are all read from `[navigation.keys]` in your config — see [Config Reference](Config-Reference#navigationkeys) for the full table.
+`left`, `right`, `up`, `down`, `tab`, `switch_module`, `confirm`, `confirm_yes`, `confirm_no`, and `insert` (only relevant if `[navigation].vim_mode = true`) are all read from `[navigation.keys]` in your config — see [Config Reference](Config-Reference#navigationkeys) for the full table. `confirm_yes`/`confirm_no` answer a pending Y/N dialog; the on-screen hint (`power_menu.py`/`quick_actions.py`'s `draw()`, via `keybinds.key_label()`) always reflects whichever keys you've actually bound, so rebinding these never leaves the displayed hint out of sync.
 
-**Two things are still hardcoded**, separate from `[navigation.keys]` entirely:
-- The confirm dialog's `y`/`n` keys (`ord("y")`, `ord("n")`) in `main.py`'s `pending_confirm` handling.
-- There's no quit key at all — `Ctrl+C` (an ordinary terminal interrupt, not a tuicc keybind) is currently the only way to exit without doing anything.
+**One thing is still hardcoded**, separate from `[navigation.keys]` entirely: there's no quit key at all — `Ctrl+C` (an ordinary terminal interrupt, not a tuicc keybind) is currently the only way to exit without doing anything.
 
-If you want vim-style navigation, you can remap every key covered in `[navigation.keys]` today; those two gaps will need to stay as-is until they close.
+If you want vim-style navigation, you can remap every key covered in `[navigation.keys]` today; that one gap will need to stay as-is until it closes.
 
 ## Global shortcuts (a separate system from `[navigation.keys]`)
 
@@ -76,7 +74,7 @@ You don't need a full session to check that a config change resolves the way you
 >>> from tuicc.config import load_config
 >>> cfg = load_config()
 >>> cfg.keybinds
-{'left': 260, 'right': 261, 'up': 259, 'down': 258, 'tab': 9, 'switch_module': 353, 'confirm': 10}
+{'left': 260, 'right': 261, 'up': 259, 'down': 258, 'tab': 9, 'switch_module': 353, 'confirm': 10, 'confirm_yes': 121, 'confirm_no': 110}
 >>> cfg.global_shortcuts
 {12: {'target_kind': 'power_action', 'item_id': 'power_menu:0'}, 15: {'target_kind': 'power_action', 'item_id': 'power_menu:1'}}
 ```
