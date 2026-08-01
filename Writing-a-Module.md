@@ -22,6 +22,7 @@ That's the entire interface. No base class, no required inheritance — `render.
 |---|---|
 | `ctx.state` | Current `WMState` — regions and windows, from the provider |
 | `ctx.selected_id` | The `NavItem.id` currently selected, or `None` |
+| `ctx.selected_item` | The resolved `NavItem` for `ctx.selected_id` itself (not just its id), or `None`. Useful for reading data a module attached to its own item — e.g. `preview.py` reads `ctx.selected_item.preview_text` to show what a selected `power_menu`/`quick_actions` entry would actually run, in place of its normal contents, without needing to know anything about those modules. |
 | `ctx.focus_id` | Which region's contents should currently be shown (may differ from what sway itself reports as focused — see [Architecture](Architecture)) |
 | `ctx.theme` | `dict` of role → curses color pair, e.g. `ctx.theme.get("accent", 0)` |
 | `ctx.config` | The full resolved `Config` — your module's own settings live here if you add any |
