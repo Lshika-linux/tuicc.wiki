@@ -4,7 +4,7 @@ Dear wiki reader,
 
 This is the page that matters most if you want tuicc to run on something other than what's already available (sway and i3 so far — but PLEASE don't get discouraged if yours isn't one of those two, the project is very much ready for YOUR wm). If you get one thing right in tuicc, make it this: **a provider is the only code in the entire project allowed to know your window manager exists.** Everything else — layout, navigation, theming, every module — only ever speaks tuicc's generic language. Get the provider right, and all of that works on your WM for free, unmodified.
 
-This page goes deeper than the README's version. If you just want the contract, the README has it. If you're actually about to sit down and write one, read this first.
+This page goes deeper than the README's version. If you just want the contract, the README has it. If you're about to sit down and write one, reading this might help! 
 
 ## Before you write any code: explore
 

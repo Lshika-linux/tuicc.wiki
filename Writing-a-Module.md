@@ -110,8 +110,6 @@ w = 0.2
 h = 0.1
 ```
 
-(Boxes can also position themselves relative to another box instead of a manual ratio — `right_of`, `below`, `above`, `bottom`, `fill_to`, plus `cols`/`rows` for fixed sizing. See [Config Reference](Config-Reference#layout) for the full field-by-field reference; the simple ratio form above is just the easiest to reach for in a quick example.)
-
 That's the whole integration. `main.py` and `draw_all()`/`collect_nav_items()` never needed to change — see [Architecture](Architecture#modules-and-the-rendercontext-pattern) for why that's true by design, not luck.
 
 ## Reporting focusable items
