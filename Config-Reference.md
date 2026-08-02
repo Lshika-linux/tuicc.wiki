@@ -17,26 +17,38 @@ preset = 1
 |---|---|---|
 | `preset` | integer | Which layout preset to use. Live-switchable — change this any time, not just on first run. |
 
-**Where a preset actually lives:** `~/.config/tuicc/presets/<N>.toml` is the real, editable file tuicc reads — copied there from the packaged template (`src/tuicc/presets/<N>.toml`) the first time that number is requested, and never touched again after that unless you edit it yourself. If you edit a preset and want to reset it back to the packaged version, delete `~/.config/tuicc/presets/<N>.toml` and it'll be recopied next time that number is used.
+**Where a preset actually lives:** `~/.config/tuicc/presets/<N>.toml` is the real, editable file tuicc reads — copied there from the packaged template (`src/tuicc/presets/<N>.toml`) the first time that number is requested, and never touched again after that unless you edit it yourself (or tuicc's own resize mode saves a new one — see below). If you edit a preset and want to reset it back to the packaged version, delete `~/.config/tuicc/presets/<N>.toml` and it'll be recopied next time that number is used.
 
 ### Preset box fields
 
-A preset is a list of `[[box]]` entries, each needing a `name` plus exactly one option per dimension:
+A preset is a list of `[[box]]` entries, each needing a `name` plus `x`, `y`, `w`, `h` — all four required, all plain ratios (0.0–1.0) of the terminal's width (`x`, `w`) or height (`y`, `h`):
 
-| Dimension | Option A (ratio) | Option B/C (derived) |
-|---|---|---|
-| **x** | `x = 0.26` — fraction of terminal width, 0..1 | `right_of = "other_box"` — sits flush against that box's right edge |
-| **y** | `y = 0.0` — fraction of terminal height, 0..1 | `below = "other_box"` / `above = "other_box"` — flush against that box's bottom/top edge — or `bottom = true` — flush against the screen's bottom edge |
-| **w** | `w = 0.26` — fraction of terminal width, scales | `cols = 40` — fixed column count, does not scale |
-| **h** | `h = 0.5` — fraction of terminal height, scales | `rows = 6` — fixed row count, does not scale — or `fill_to = "other_box"` — height reaches exactly to that box's top edge |
+```toml
+[[box]]
+name = "sidebar"
+x = 0.0
+y = 0.0
+w = 0.26
+h = 0.6
+```
 
-Exactly one option per dimension is required — setting both or neither raises a `KeyError` at startup naming which box and which pair is ambiguous.
+Boxes are **completely independent** — there's no `right_of`/`below`/`above`/`bottom`/`cols`/`rows`/`fill_to` system anymore (an earlier version of tuicc had one; it was removed once interactive resize mode made "fix it when you see it" cheap enough that the auto-coordination it existed for stopped earning its cost — see [Architecture](Architecture) for the full reasoning). Changing one box's position or size never moves or resizes another. If a box looks wrong on a terminal size very different from the one you set it up on, that's expected, not a bug — fix it with resize mode (below) rather than hand-computing ratios.
 
-Boxes referencing another box (`right_of`/`below`/`above`/`fill_to`) are resolved in dependency order automatically — you don't need to declare them in any particular order in the file. A box referencing a name that doesn't exist, or two boxes referencing each other in a cycle, raises a `KeyError` naming the unresolved box(es).
+### Editing a layout from inside tuicc (resize mode)
 
-**Why `below`/`above`/`bottom`/`fill_to` all exist:** a box stack that mixes a ratio-sized box with fixed-row neighbors can never sum to exactly the terminal height on more than one terminal size at once. Anchor your fixed-size boxes from whichever end makes sense (`bottom = true` for the last one, `above = "name"` for the one before it) and give your flexible box `fill_to = "name of the first fixed box"` — the column will always sum to the terminal height exactly, on any terminal size, with zero manual tuning. See [Architecture](Architecture) for the full reasoning.
+You don't have to hand-edit preset TOML at all — press `resize` (`F2` by default) on the currently active module to enter resize mode:
 
-Boxes never coordinate beyond an explicit reference — changing one box's size doesn't move or resize a neighbor unless that neighbor explicitly references it.
+- Arrow keys change the box's **size** (`w`/`h`) by default; press `move_toggle` (`m`) to switch to changing its **position** (`x`/`y`) instead, and again to switch back.
+- `delete_box` (`Delete`) asks `y`/`n` before removing the box from the layout entirely.
+- `confirm` (`Enter`) keeps whatever you changed — in memory only, nothing written to disk yet — and returns to normal navigation, so you can resize/move as many other modules as you like before saving anything.
+- `Escape` reverts the box to how it was when you entered resize mode on it. On a box you just spawned (below) with no "before" state to revert to, `Escape` removes it instead.
+- `spawn_box` (`F1`), `save_layout` (`F3`), and `cycle_preset` (`F4`, all described below) all work even while resize mode is active on some other box — pressing one first commits your in-progress change (same as `confirm` would), then does its own thing.
+
+`spawn_box` (`F1`) lists every module *not* currently placed in your layout (numbered), and adding one via a digit key spawns it centered on screen, dropped straight into move mode so you can immediately position it.
+
+`save_layout` (`F3`) writes your entire in-memory layout as a **new** preset — never overwriting an existing one, since round-tripping an existing preset through the TOML writer would silently strip any comments in it — and switches `[layout] preset` in `config.toml` over to that new number for you (see `set_active_preset()` in `config.py`: it patches just that one line by hand, not a full rewrite, so the rest of your hand-edited `config.toml` — comments, formatting, everything — survives untouched).
+
+`cycle_preset` (`F4`) switches through every preset number that actually exists (packaged or yours), live — each press changes what's on screen and updates `config.toml` to match, same as `save_layout` does.
 
 ---
 
@@ -137,6 +149,12 @@ switch_module = "Shift+Tab"
 confirm = "Enter"
 confirm_yes = "y"
 confirm_no = "n"
+spawn_box = "F1"
+resize = "F2"
+save_layout = "F3"
+cycle_preset = "F4"
+move_toggle = "m"
+delete_box = "Delete"
 ```
 
 | Key | Description |
@@ -147,8 +165,9 @@ confirm_no = "n"
 | `confirm` | Activate the selected item — switch workspace, focus a window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu/quick action (prompting first if the action has `confirm = true`). |
 | `confirm_yes`, `confirm_no` | Answer a Y/N confirmation dialog. The on-screen hint always reflects whatever you bind here — rebind these and the dialog's text updates to match, no separate step needed. |
 | `insert` | Only used when `[navigation].vim_mode = true` — press this to start typing into the launcher, since ambient typing is disabled in vim mode. |
+| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle`/`delete_box` only do anything while resize mode is already active on some box; the other four also work from normal navigation. |
 
-Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`), any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals.
+Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
 
 **There's no dedicated quit key yet.** `Ctrl+C` (an ordinary terminal interrupt, not a tuicc keybind) is the only way to exit without doing anything, for now — see [Keybindings](Keybindings) for the current state of this gap.
 
