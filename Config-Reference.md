@@ -42,13 +42,15 @@ You don't have to hand-edit preset TOML at all — press `resize` (`F2` by defau
 - `delete_box` (`Delete`) asks `y`/`n` before removing the box from the layout entirely.
 - `confirm` (`Enter`) keeps whatever you changed — in memory only, nothing written to disk yet — and returns to normal navigation, so you can resize/move as many other modules as you like before saving anything.
 - `Escape` reverts the box to how it was when you entered resize mode on it. On a box you just spawned (below) with no "before" state to revert to, `Escape` removes it instead.
-- `spawn_box` (`F1`), `save_layout` (`F3`), and `cycle_preset` (`F4`, all described below) all work even while resize mode is active on some other box — pressing one first commits your in-progress change (same as `confirm` would), then does its own thing.
+- `spawn_box` (`F6`), `save_layout` (`F3`), `cycle_preset` (`F4`), and `help` (`F1`, described below) all work even while resize mode is active on some other box — pressing one first commits your in-progress change (same as `confirm` would), then does its own thing.
 
-`spawn_box` (`F1`) lists every module *not* currently placed in your layout (numbered), and adding one via a digit key spawns it centered on screen, dropped straight into move mode so you can immediately position it.
+`spawn_box` (`F6`) lists every module *not* currently placed in your layout (numbered), and adding one via a digit key spawns it centered on screen, dropped straight into move mode so you can immediately position it.
 
 `save_layout` (`F3`) writes your entire in-memory layout as a **new** preset — never overwriting an existing one, since round-tripping an existing preset through the TOML writer would silently strip any comments in it — and switches `[layout] preset` in `config.toml` over to that new number for you (see `set_active_preset()` in `config.py`: it patches just that one line by hand, not a full rewrite, so the rest of your hand-edited `config.toml` — comments, formatting, everything — survives untouched).
 
 `cycle_preset` (`F4`) switches through every preset number that actually exists (packaged or yours), live — each press changes what's on screen and updates `config.toml` to match, same as `save_layout` does.
+
+`help` (`F1`) isn't part of resize mode itself, but is worth knowing about here too — it opens an in-app reference covering all of this (plus your current keybinds and a live `[theme]` color editor) without needing this wiki open. See [Keybindings: Help menu](Keybindings#help-menu) for the full page-by-page rundown.
 
 ---
 
@@ -121,6 +123,8 @@ Every role accepts one of four formats:
 
 Note: a *named* color and its *hex/RGB equivalent* don't necessarily resolve to the same internal color number — named colors map directly to curses's base 8, while hex/RGB always goes through the 256-color cube approximation. `"red"` and `"#ff0000"` are different numbers internally, even though they look the same.
 
+You don't have to hand-edit this section either — the [Help menu](Keybindings#help-menu)'s Colors page (`help`, `F1`, then `3`) edits and previews all 8 roles live from inside tuicc, and writes the result back here for you. It only accepts a named color, `#hex`, or `"inherit"` through that UI though — an `[R, G, B]` list still needs hand-editing.
+
 ### Roles
 
 | Role | Used for |
@@ -149,10 +153,11 @@ switch_module = "Shift+Tab"
 confirm = "Enter"
 confirm_yes = "y"
 confirm_no = "n"
-spawn_box = "F1"
+help = "F1"
 resize = "F2"
 save_layout = "F3"
 cycle_preset = "F4"
+spawn_box = "F6"
 move_toggle = "m"
 delete_box = "Delete"
 ```
@@ -165,9 +170,10 @@ delete_box = "Delete"
 | `confirm` | Activate the selected item — switch workspace, focus a window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu/quick action (prompting first if the action has `confirm = true`). |
 | `confirm_yes`, `confirm_no` | Answer a Y/N confirmation dialog. The on-screen hint always reflects whatever you bind here — rebind these and the dialog's text updates to match, no separate step needed. |
 | `insert` | Only used when `[navigation].vim_mode = true` — press this to start typing into the launcher, since ambient typing is disabled in vim mode. |
-| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle`/`delete_box` only do anything while resize mode is already active on some box; the other four also work from normal navigation. |
+| `help` | Opens the in-app help menu — keybinds/FAQ, a resize-mode reference, and a live `[theme]` color editor. See [Keybindings: Help menu](Keybindings#help-menu). |
+| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle`/`delete_box` only do anything while resize mode is already active on some box; the other four (including `help`) also work from normal navigation. |
 
-Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
+Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's and the help menu's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
 
 **There's no dedicated quit key yet.** `Ctrl+C` (an ordinary terminal interrupt, not a tuicc keybind) is the only way to exit without doing anything, for now — see [Keybindings](Keybindings) for the current state of this gap.
 
