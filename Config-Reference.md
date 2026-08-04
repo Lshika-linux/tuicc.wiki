@@ -36,19 +36,19 @@ Boxes are **completely independent** — there's no `right_of`/`below`/`above`/`
 
 ### Editing a layout from inside tuicc (resize mode)
 
-You don't have to hand-edit preset TOML at all — press `resize` (`F2` by default) on the currently active module to enter resize mode:
+You don't have to hand-edit preset TOML at all — press `resize` (`F2` by default) to open resize mode. It's a two-level session, not a single-shot mode:
 
-- Arrow keys change the box's **size** (`w`/`h`) by default; press `move_toggle` (`m`) to switch to changing its **position** (`x`/`y`) instead, and again to switch back.
-- `delete_box` (`Delete`) asks `y`/`n` before removing the box from the layout entirely.
-- `confirm` (`Enter`) keeps whatever you changed — in memory only, nothing written to disk yet — and returns to normal navigation, so you can resize/move as many other modules as you like before saving anything.
-- `Escape` reverts the box to how it was when you entered resize mode on it. On a box you just spawned (below) with no "before" state to revert to, `Escape` removes it instead.
-- `spawn_box` (`F6`), `save_layout` (`F3`), `cycle_preset` (`F4`), and `help` (`F1`, described below) all work even while resize mode is active on some other box — pressing one first commits your in-progress change (same as `confirm` would), then does its own thing.
+- **Browsing** (right after `F2`): nothing's being edited yet — Tab/Shift+Tab/arrows just pick which module `resize` will act on next, same as normal navigation. `confirm` (`Enter`) on the active module drops into editing that one box.
+- **Editing** one box: arrow keys change its **size** (`w`/`h`) by default; press `move_toggle` (`m`) to switch to changing its **position** (`x`/`y`) instead, and again to switch back. `confirm` here commits the change (in memory only, nothing written to disk yet) and drops back to browsing — not out of the session — so you can edit as many other modules as you like before saving anything. `Escape` here reverts just this box to how it was when you entered editing on it (or removes it, if it's a box you just spawned with no "before" state) and also drops back to browsing.
+- `delete_box` (`Delete`) asks `y`/`n` before removing the current box from the layout entirely — works at either level.
+- `Escape` while **browsing** (not editing) ends the whole session and returns to normal navigation. So does `F3`/`F4` below, from either level.
+- `spawn_box` (`F6`), `save_layout` (`F3`), `cycle_preset` (`F4`), and `help` (`F1`, described below) all work from either level — pressing one while a box is being edited first commits that in-progress change (same as `confirm` would), then does its own thing.
 
-`spawn_box` (`F6`) lists every module *not* currently placed in your layout (numbered), and adding one via a digit key spawns it centered on screen, dropped straight into move mode so you can immediately position it.
+`spawn_box` (`F6`) lists every module *not* currently placed in your layout (numbered), and adding one via a digit key spawns it centered on screen, dropped straight into editing so you can immediately position it.
 
-`save_layout` (`F3`) writes your entire in-memory layout as a **new** preset — never overwriting an existing one, since round-tripping an existing preset through the TOML writer would silently strip any comments in it — and switches `[layout] preset` in `config.toml` over to that new number for you (see `set_active_preset()` in `config.py`: it patches just that one line by hand, not a full rewrite, so the rest of your hand-edited `config.toml` — comments, formatting, everything — survives untouched).
+`save_layout` (`F3`) writes your entire in-memory layout back to the **active** preset file, overwriting it in place (`save_layout_to_preset()` in `config.py`) — no new preset number is minted. A separate `save_new_preset()` function still exists for seeding a fresh number, but `F3` doesn't call it. `F3` (like `F4` below) always ends the whole resize session, not just the current box's edit.
 
-`cycle_preset` (`F4`) switches through every preset number that actually exists (packaged or yours), live — each press changes what's on screen and updates `config.toml` to match, same as `save_layout` does.
+`cycle_preset` (`F4`) switches through every preset number that actually exists (packaged or yours), live — each press changes what's on screen and updates `[layout] preset` in `config.toml` to match (`set_active_preset()`: it patches just that one line by hand, not a full rewrite, so the rest of your hand-edited `config.toml` — comments, formatting, everything — survives untouched).
 
 `help` (`F1`) isn't part of resize mode itself, but is worth knowing about here too — it opens an in-app reference covering all of this (plus your current keybinds and a live `[theme]` color editor) without needing this wiki open. See [Keybindings: Help menu](Keybindings#help-menu) for the full page-by-page rundown.
 
@@ -75,26 +75,18 @@ vim_mode = false
 [wm]
 provider = "sway"
 total_workspaces = 10
+self_app_id = ""
+return_to_origin = false
 ```
 
 | Key | Type | Description |
 |---|---|---|
 | `provider` | string | Which WM provider to use. Built in: `sway`, `i3`. See [Writing a WM Provider](Writing-a-WM-Provider) to add your own — once registered in `providers/registry.py`, its name becomes valid here. |
 | `total_workspaces` | integer | How many workspace slots the sidebar always shows, regardless of how many are actually in use. Empty slots render thin; occupied ones grow to list every window. |
+| `self_app_id` | string | Empty by default. If set (e.g. `"tuicc_scratch"`, matching how you launch tuicc — see [Summoning tuicc](https://github.com/Lshika-linux/tuicc#summoning-tuicc) in the README), sway/i3 mark and dismiss tuicc's own window by WM criteria instead of "whatever's currently focused" — removes a focus-timing race on the fallback path (empty string). |
+| `return_to_origin` | bool | Off by default. If `true`, pressing top-level `Escape` also focuses back to whatever window/region had focus right before tuicc's own window was last focused — on top of the normal dismiss. |
 
-**Not a config.toml key, but a required setup step:** tuicc needs to run **floating**, not tiled, or it'll still reserve its slot in your tiling split even after it filters itself out of its own window list (see [Architecture](Architecture#1-wm-provider-layer)). Add a rule to your WM config — for sway/i3:
-
-```
-for_window [app_id="tuicc"] floating enable
-```
-
-If you also want it fullscreen, `floating enable` must come **before** `fullscreen enable` in the same rule, not after — applying fullscreen to a still-tiled window behaves differently than fullscreen on a floating one:
-
-```
-for_window [app_id="tuicc"] floating enable, fullscreen enable
-```
-
-This also means launching tuicc via a plain `python main.py` in whatever terminal you happen to have open won't get the `app_id` this rule matches against — you'll want something like `kitty --class=tuicc -e /path/to/.venv/bin/python main.py` (adjust for your terminal/venv), so the window actually reports `app_id="tuicc"` for the rule to catch. `main.py` currently resolves its own `src/` import path relative to wherever it's launched from, so a `--directory` (or equivalent, for other terminals) pointing at the tuicc checkout is worth adding to the same command if you're not launching from inside that folder already.
+**Not a config.toml key, but a required setup step:** tuicc needs your WM to launch it floating, scratchpadded, and bound to a toggle key — and, ideally, tagged with a stable `self_app_id` so it can mark and dismiss its own window unambiguously. Rather than duplicate that setup here, see the README's [Summoning tuicc](https://github.com/Lshika-linux/tuicc#summoning-tuicc) section for the full per-WM snippets (sway/scroll, i3, Hyprland, niri) and `contrib/sway/tuicc_toggle.py` for a single-key summon/dismiss/focus toggle script.
 
 ---
 
@@ -149,10 +141,15 @@ right = "Right"
 up = "Up"
 down = "Down"
 tab = "Tab"
-switch_module = "Shift+Tab"
+previous = "Shift+Tab"
 confirm = "Enter"
 confirm_yes = "y"
 confirm_no = "n"
+insert = "i"
+vim_left = "h"
+vim_right = "l"
+vim_up = "k"
+vim_down = "j"
 help = "F1"
 resize = "F2"
 save_layout = "F3"
@@ -164,18 +161,20 @@ delete_box = "Delete"
 
 | Key | Description |
 |---|---|
-| `left`, `right`, `up`, `down` | Move selection within the active module (predictable left-to-right order for preview windows), or between modules when there's nowhere further to go in the current one. |
-| `tab` | Cycle through items in the currently active module. |
-| `switch_module` | Switch which module is "active" (cycles through the modules in your current layout preset). |
-| `confirm` | Activate the selected item — switch workspace, focus a window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu/quick action (prompting first if the action has `confirm = true`). |
+| `tab` | Move to the next item, rolling into the next module's first item once you run past the last item in the current one. |
+| `previous` | Tab's exact mirror — previous item, rolling into the previous module's last item. |
+| `left`, `right` | Jump straight to the previous/next module's first item — a coarser, distinct action from `tab`/`previous`, skipping past whatever's left in the current module. |
+| `up`, `down` | Pure duplicates of `previous`/`tab` — `up` = previous item, `down` = next item, same rolling behavior. |
+| `vim_left`, `vim_right`, `vim_up`, `vim_down` | Duplicate `left`/`right`/`up`/`down`, but only take effect when `[navigation].vim_mode = true` — inert otherwise, so `h`/`j`/`k`/`l` don't steal 4 letters from the launcher's ambient typing for everyone. |
+| `confirm` | Activate the selected item — switch workspace, focus a window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu/quick action (prompting first if the action has `confirm = true`). Dismisses tuicc afterward (hides it, doesn't end the process) except for the launcher and connectivity, which stay open. |
 | `confirm_yes`, `confirm_no` | Answer a Y/N confirmation dialog. The on-screen hint always reflects whatever you bind here — rebind these and the dialog's text updates to match, no separate step needed. |
 | `insert` | Only used when `[navigation].vim_mode = true` — press this to start typing into the launcher, since ambient typing is disabled in vim mode. |
 | `help` | Opens the in-app help menu — keybinds/FAQ, a resize-mode reference, and a live `[theme]` color editor. See [Keybindings: Help menu](Keybindings#help-menu). |
-| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle`/`delete_box` only do anything while resize mode is already active on some box; the other four (including `help`) also work from normal navigation. |
+| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle` only does anything while resize mode is already active and editing a box; `delete_box` works at either resize-mode level; the rest also work from normal navigation. |
 
-Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (e.g. `"h"`, `"j"`, `"k"`, `"l"` for vim-style bindings), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's and the help menu's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
+Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (the `vim_left`/`vim_right`/`vim_up`/`vim_down` keys above are ordinary single-character bindings, `"h"`/`"l"`/`"k"`/`"j"` by default — nothing special about them beyond that), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's and the help menu's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
 
-**There's no dedicated quit key yet.** `Ctrl+C` (an ordinary terminal interrupt, not a tuicc keybind) is the only way to exit without doing anything, for now — see [Keybindings](Keybindings) for the current state of this gap.
+**`Ctrl+C` is still the only real quit**, and that's deliberate now, not a gap: tuicc is a persistent process meant to be summoned and hidden (dismissed), not relaunched every time — `confirm`/`Escape` dismiss it (hide it via the WM, process keeps running), and only `Ctrl+C` actually ends it. See [Keybindings](Keybindings) and [Architecture: Process lifecycle](Architecture#process-lifecycle-dismiss-vs-quit) for the full model.
 
 ---
 
@@ -206,8 +205,9 @@ Add as many `[[quick_actions.action]]` blocks as you want — each one is a sepa
 | `icon` | string | no (defaults to `""`) | Shown before the label, if set. |
 | `confirm` | bool | no (defaults to `false`) | If `true`, pressing confirm shows a Y/N prompt in place of the action list instead of running the command immediately. Use this for anything destructive. |
 | `shell_true` | bool | no (defaults to `false`) | If `false` (the default), `command` runs as plain arguments — no shell involved, so nothing in the string is ever interpreted as shell syntax. Set to `true` only if the command genuinely needs shell syntax (pipes, `;`, `&&`, `$VARS`) — see [SECURITY](https://github.com/Lshika-linux/tuicc/blob/main/SECURITY) for why this is opt-in rather than the default. |
+| `exit_after` | bool | no (defaults to `true`) | If `true` (the default), running the action dismisses tuicc (hides it via the WM) afterward. Set to `false` to keep tuicc open — useful for actions you might fire off several times in a row. |
 
-tuicc doesn't wait for or report on the command's success/failure; it exits immediately after launching it.
+tuicc doesn't wait for or report on the command's success/failure; it launches it and then dismisses (or doesn't, per `exit_after`) immediately.
 
 ---
 
