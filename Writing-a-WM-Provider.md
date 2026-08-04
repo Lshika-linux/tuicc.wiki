@@ -108,22 +108,25 @@ class Window:
     focused: bool
     rect: tuple[float, float, float, float]  # x, y, w, h — normalized 0..1
     floating: bool = False
+    pid: int | None = None
 
 @dataclass
 class Region:
     id: str
     name: str
-    windows: list[Window]
+    windows: list[Window] = field(default_factory=list)
     focused: bool = False
     active: bool = True
 
 @dataclass
 class WMState:
-    regions: list[Region]
+    regions: list[Region] = field(default_factory=list)
     focused_region_id: str | None = None
 ```
 
 A few things worth understanding *why*, not just *what*:
+
+**`pid`** is optional, `None` by default — set it if your WM's IPC exposes a window's owning process id directly (sway's tree does, via `leaf.pid`), leave it `None` if it doesn't (i3's tree has no such field). Code that needs a pid on a provider that can't supply it here falls back to `Provider.resolve_pid()` instead (see the contract above) — `None` here just means "not available this way," not an error.
 
 **`id` fields are strings, always** — even if your WM numbers workspaces (sway and i3 both do). This isn't pedantry: some WMs (or setups) use named, non-numeric identifiers, and `str` is the format both can satisfy. Don't parse or assume anything about the *shape* of an id; just carry whatever your WM natively uses, stringified.
 
@@ -171,6 +174,7 @@ def _leaf_to_window(leaf, ws_rect, floating):
         focused=leaf.focused,
         rect=(x, y, w, h),
         floating=floating,
+        pid=leaf.pid,
     )
 
 
@@ -297,6 +301,9 @@ def _leaf_to_window(leaf, ws_rect, floating):
         focused=leaf.focused,
         rect=(x, y, w, h),
         floating=floating,
+        # i3's GET_TREE has no "pid" property (unlike sway's) — Window.pid
+        # stays at its None default; code needing a pid on i3 goes through
+        # I3Provider.resolve_pid() instead (X11 lookup, on demand).
     )
 
 
