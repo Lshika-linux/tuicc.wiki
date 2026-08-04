@@ -23,6 +23,8 @@ This page is for trying tuicc out and making it look/feel the way you want, with
 
 That's the whole setup. Everything below explains each of these steps in more detail, plus how to make tuicc launch with a keybind and look the way you want.
 
+**Heads up:** running `python main.py` directly like this is fine for a first look, but it's not how you're meant to use tuicc day-to-day — see "Launching it with a keybind instead" below for the real setup (launch once, toggle with a keybind).
+
 ## First launch, the long version
 
 tuicc currently works on **sway** and **i3** (other window managers are coming — see the [main README](https://github.com/Lshika-linux/tuicc)). You need a working sway or i3 session already running.
@@ -61,45 +63,51 @@ Save the file. That's the only thing tuicc needs to know about your setup — ev
 
 ## Running it
 
-Every time you want to open tuicc, from the `tuicc` folder:
+For a quick first test, from the `tuicc` folder:
 
 ```bash
 source .venv/bin/activate
 python main.py
 ```
 
-(The `source .venv/bin/activate` part only matters if you opened a fresh terminal — you don't need it again if you're already in the same terminal window from the install step.)
+(The `source .venv/bin/activate` part only matters if you opened a fresh terminal — you don't need it again if you're already in the same terminal window from the install step.) That's fine for trying tuicc out, but relaunching it fresh from scratch every time isn't how it's meant to be used day-to-day — see the next section.
 
 ## Launching it with a keybind instead
 
-Typing those two lines every time gets old. Most people bind a key in their sway or i3 config to pop tuicc open instantly, the same way you'd bind a key to open a terminal or app launcher. tuicc can't set this up for itself — it's a couple of lines in your WM's own config file, not tuicc's.
+tuicc is meant to run as one long-lived process that your WM shows and hides, not something you relaunch each time you want it. The real setup: launch tuicc once (by hand, or from your WM's startup config), then bind a key that toggles its window in and out of view — it stays running in the background the whole time, ready instantly the next time you summon it. tuicc can't set this up for itself — it's a couple of lines in your WM's own config file, not tuicc's.
 
-Open `~/.config/sway/config` (or `~/.config/i3/config`) and add:
+Pick the sway or i3 snippet below (the README's [Summoning tuicc](https://github.com/Lshika-linux/tuicc#summoning-tuicc) section also has Hyprland/niri versions, though those WMs don't have a tuicc provider yet). Both launch tuicc tagged with a stable identity (`tuicc_scratch`) so the WM config can target its window specifically:
 
 ```
-bindsym $mod+grave exec kitty --class=tuicc --directory=/full/path/to/tuicc -e /full/path/to/tuicc/.venv/bin/python main.py
-for_window [app_id="tuicc"] floating enable
+# ~/.config/sway/config
+exec kitty --app-id tuicc_scratch -e python /full/path/to/tuicc/main.py
+for_window [app_id="tuicc_scratch"] move scratchpad
+bindsym $mod+grave [app_id="tuicc_scratch"] scratchpad show
 ```
 
-i3 users: use `class="tuicc"` instead of `app_id="tuicc"` on that second line — i3 runs on X11, which doesn't have sway's `app_id` concept.
+i3 users: swap `--app-id` for i3's `class`-based criteria — see the README's i3 snippet.
 
 - Swap `$mod+grave` (Super + `` ` ``) for whichever key combo you want.
-- Swap `kitty` for whatever terminal you actually use — alacritty, foot, and most others accept the same `--class=tuicc` flag; check your terminal's manpage if it doesn't.
-- Replace both `/full/path/to/tuicc` with wherever you cloned it in the Installing step above. Pointing straight at `.venv/bin/python` like this means you don't need `source .venv/bin/activate` first.
-- Don't skip the `for_window` line — without it, tuicc opens as an ordinary tiled window and eats a slot in your layout instead of floating on top. See [Config Reference](Config-Reference#wm) for why, and how to make it open fullscreen too.
+- Swap `kitty` for whatever terminal you actually use — most accept the same `--app-id` (or `--class`) flag; check your terminal's manpage if it doesn't.
+- Replace `/full/path/to/tuicc` with wherever you cloned it in the Installing step above.
+- Once tuicc is tagged this way, also set `[wm] self_app_id = "tuicc_scratch"` in `~/.config/tuicc/config.toml` — this lets tuicc mark and dismiss its own window unambiguously (see [Config Reference](Config-Reference#wm)) instead of relying on "whatever's focused," which can race on the very first launch.
+- If you'd rather not hand-write the toggle logic, [`contrib/sway/tuicc_toggle.py`](https://github.com/Lshika-linux/tuicc/blob/main/contrib/sway/tuicc_toggle.py) is a ready-made single-key summon/dismiss/focus script for sway — bind a key to run it instead of the raw `exec kitty ...` line above.
 
-Reload your WM config (`$mod+Shift+c` by default) and try your new keybind.
+Reload your WM config (`$mod+Shift+c` by default) and try your new keybind. Pressing it again *dismisses* tuicc (hides it, doesn't end the process) rather than closing it — see [Keybindings](Keybindings) for the full dismiss-vs-quit model.
 
 ## Controls
 
 | Key | What it does |
 |---|---|
-| **Tab** | Move to the next item in the section you're currently in |
-| **Shift+Tab** | Jump to a different section (workspaces, preview, launcher, connectivity, power menu) |
-| **Arrow keys** | Move around — between windows in the preview, or back to the workspace list |
-| **Enter** | Do the selected thing — switch to that workspace, focus that window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu action |
-| *any letter/number key* | Start typing to open the launcher and search for an app, from anywhere |
-| **Ctrl+C** | Close tuicc without doing anything (there's no dedicated quit key yet — this is an ordinary terminal interrupt) |
+| **Tab** | Move to the next item, rolling into the next section once you run past the last item in this one |
+| **Shift+Tab** | Tab's mirror — previous item, rolling into the previous section |
+| **Up/Down** | Same as Tab/Shift+Tab |
+| **Left/Right** | Jump straight to the next/previous section's first item |
+| *h/j/k/l* (optional) | Same as the arrow keys above, but only active if you turn on `vim_mode` in your config — off by default so those letters keep reaching the launcher |
+| **Enter** | Do the selected thing — switch to that workspace, focus that window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu action — then dismiss tuicc (hide it, keep it running in the background) unless you're in the launcher or connectivity, which stay open |
+| **Escape** | Same dismiss as Enter, without doing anything first |
+| *any letter/number key* | Start typing to open the launcher and search for an app, from anywhere (press **i** first if `vim_mode` is on) |
+| **Ctrl+C** | The only way to actually quit tuicc and end the process — an ordinary terminal interrupt, not a tuicc keybind |
 
 If a power-menu action asks "Reboot now? Y/N" or similar, press **y** to confirm or **n** to cancel — this only happens for things that can't be undone, like rebooting or shutting down. (Those two letters are themselves configurable — see [Config Reference](Config-Reference#navigationkeys) — so press whatever your config actually binds if you've changed it.) Some power-menu actions also have a keyboard shortcut (shown next to the entry, like `[^L]`) that works from anywhere in tuicc, not just when that entry is selected.
 
@@ -111,7 +119,7 @@ Press **F1** any time to open an in-app help menu — often faster than coming b
 2. **Resize mode** — a quick reference for the F2 mode described below.
 3. **Colors** — a live editor for every `[theme]` color (see "Changing a color" below): arrow keys pick a role, Enter edits it in place, and you see the change applied immediately — no manual config.toml editing needed.
 
-Press **F2** on any module (Tab/Shift+Tab to it first, if it isn't already active) to enter resize mode: arrow keys resize it one terminal cell at a time, **m** switches to moving it instead of resizing, **Delete** removes the module entirely (asks **y**/**n** to confirm first), **Enter** keeps the change, **Escape** reverts it. **F6** lets you spawn a module that isn't currently on screen and drops you straight into resize mode to place it. **F3** saves your current layout as a new preset; **F4** cycles to a different existing one. This is the easiest way to change tuicc's layout — no preset file to hand-edit.
+Press **F2** to open resize mode: Tab/Shift+Tab/arrows pick which module you want to work on, and **Enter** on the active one starts actually editing it — arrow keys resize it one terminal cell at a time, **m** switches to moving it instead of resizing, **Delete** removes it entirely (asks **y**/**n** to confirm first), **Enter** commits the change and drops back to picking a module, **Escape** reverts just that change and does the same. Press **Escape** again once you're back at picking (not editing) to leave resize mode entirely. **F6** lets you spawn a module that isn't currently on screen and drops you straight into editing it. **F3** saves your current layout back to the preset you're using, overwriting it in place; **F4** cycles to a different existing preset. This is the easiest way to change tuicc's layout — no preset file to hand-edit.
 
 ## Changing colors and other settings
 
