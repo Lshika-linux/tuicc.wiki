@@ -114,7 +114,7 @@ That's the whole integration. `main.py` and `draw_all()`/`collect_nav_items()` n
 
 ## Reporting focusable items
 
-If your module has things a user should be able to select — `sidebar.py`'s workspaces, `power_menu.py`'s actions — report them as `NavItem`s with positions matching what you actually drew, so keyboard navigation lands where the user visually expects:
+If your module has things a user should be able to select — `sidebar.py`'s workspaces, `power_menu.py`'s actions — report them as `NavItem`s with positions matching what you actually drew. `rect` matters because `tab_order()` sorts items by it (columns-first or rows-first, per `[navigation] tab_order`) — that sorted order is exactly what Tab/Shift+Tab walk, so an inaccurate `rect` means Tab visits your items in a surprising order, even though there's no separate geometric/spatial navigation reading it directly:
 
 ```python
 from tuicc.navigation import NavItem
@@ -150,7 +150,7 @@ def handle(ctx, item, cfg):
     # called ctx in draw()/nav_items(). Same name, different type; don't
     # mix them up.
     ...
-    return should_exit, pending_confirm_or_None
+    return should_dismiss, pending_confirm_or_None
 ```
 
 ```python
@@ -164,7 +164,7 @@ ACTION_HANDLERS[power_menu.TARGET_KIND] = power_menu.handle
 ACTION_HANDLERS[your_module.TARGET_KIND] = your_module.handle   # add this line
 ```
 
-`handle()` returns a `(should_exit, pending)` tuple: `should_exit=True` means tuicc exits right after (like switching workspace or running a command). `pending`, if not `None`, becomes the new `ctx.pending_confirm` (the `RenderContext` one, this time) — see `power_menu.py` for how that's used to show a confirmation prompt instead of running immediately. `main.py` itself never branches on `target_kind` — it just looks up `ACTION_HANDLERS.get(item.target_kind)` and calls whatever it finds.
+`handle()` returns a `(should_dismiss, pending)` tuple: `should_dismiss=True` means tuicc dismisses itself right after (like switching workspace or running a command) — via `Provider.dismiss_self()`, hiding tuicc through the WM without ending the process; the only real quit is `Ctrl+C`. `pending`, if not `None`, becomes the new `ctx.pending_confirm` (the `RenderContext` one, this time), with its own `dismiss_after_confirm` key carrying the same True/False meaning forward until the y/n answer actually comes in — see `power_menu.py` for how that's used to show a confirmation prompt instead of dismissing immediately. `main.py` itself never branches on `target_kind` — it just looks up `ACTION_HANDLERS.get(item.target_kind)` and calls whatever it finds.
 
 **A module isn't limited to one `target_kind`.** `connectivity.py` reports two — `wifi_network` and `bluetooth_device` — and registers both handlers at once via its own dict, merged in the same way:
 
