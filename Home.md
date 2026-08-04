@@ -9,15 +9,15 @@ Here lives the documentation for [tuicc](https://github.com/Lshika-linux/tuicc) 
 
 - **[Getting Started](Getting-Started)** — If you just thought "this is cool, and I wanna try it, but I'm new to all of this / don't really understand what's going on.." Don't worry, I care and wanna help you to use tuicc <3, click on this page!
 
-- **[Architecture](Architecture)** — how the core (provider layer, layout engine, input routing) fits together, the RenderContext pattern, and what my thought process was behind certain design decisions (floating window handling, spatial vs. linear navigation).
+- **[Architecture](Architecture)** — how the core (provider layer, layout engine, input routing) fits together, the RenderContext pattern, tuicc's persistent-process lifecycle (dismiss vs. quit), and what my thought process was behind certain design decisions (floating window handling, why spatial navigation was tried and then removed).
 - **[Config Reference](Config-Reference)** — everything `config.toml` - every accepted value, with examples. If you're customizing tuicc and the inline config comments aren't enough, this is for you.
 - **[Writing a WM Provider](Writing-a-WM-Provider)** — an expansion to the README's version, including a step-by-step look at how I was building a provider against a real WM's IPC, and how to approach window layouts that don't map cleanly onto sway's model. (scrollable WMs are still haunting me in the depths of my backlog)
 - **[Writing a Module](Writing-a-Module)** — how to build your own modules: they plug into tuicc's core without the core ever needing to know they exist, using the sidebar/preview/quick_actions modules as worked examples.
-- **[Keybindings](Keybindings)** — every key name tuicc understands, how Tab/Shift+Tab/arrow-key navigation actually decides where to go, and how to remap everything.
+- **[Keybindings](Keybindings)** — every key name tuicc understands (including the optional vim-style `h`/`j`/`k`/`l` bindings), how Tab/Shift+Tab-driven navigation actually decides where to go, and how to remap everything.
 
 ## Status
 
-tuicc is early and actively changing — pages here reflect the project as of late July 2026. If something here doesn't match what you see in the code, the code is right; open an issue and I'll fix the page.
+tuicc is meant to run as one long-lived process your WM summons and dismisses, not something you relaunch each time — see [Getting Started](Getting-Started#launching-it-with-a-keybind-instead) for the setup. tuicc is also still early and actively changing — pages here reflect the project as of early August 2026. If something here doesn't match what you see in the code, the code is right; open an issue and I'll fix the page.
 
 ## Elsewhere
 
