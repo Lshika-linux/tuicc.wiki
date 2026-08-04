@@ -64,15 +64,38 @@ class Provider(ABC):
         """Move the given window to the given region, without changing
         which region is currently visible."""
 
-    def mark_self(self) -> None:
+    @abstractmethod
+    def close_window(self, window_id: str) -> None:
+        """Close the given window. Required, not optional like the
+        methods below — every WM worth supporting can close a window,
+        there's no meaningful degraded case to fall back to."""
+
+    def mark_self(self, app_id: str | None = None) -> None:
         """Mark tuicc's own window (called once at startup) so get_state()
         can filter it out of what it reports — otherwise tuicc would list
         itself as a window in its own sidebar/preview. NOT abstract — see
         "Filtering tuicc's own window" below for why, and what a provider
-        for a WM without an equivalent concept should do instead."""
+        for a WM without an equivalent concept should do instead. app_id,
+        if given (from `[wm] self_app_id`), lets an implementation mark by
+        WM criteria instead of "whatever's currently focused" — see below."""
+
+    def dismiss_self(self) -> None:
+        """Hide tuicc's own window without ending the process — the
+        WM-side half of tuicc's dismiss-vs-quit lifecycle model (see
+        [Architecture: Process lifecycle](Architecture#process-lifecycle-dismiss-vs-quit)).
+        NOT abstract — a WM with no hide/scratchpad-equivalent concept
+        just can't dismiss this way."""
+
+    def focus_self(self) -> None:
+        """Reclaim keyboard focus for tuicc's own window, called right
+        after a spawned or restored window is moved into place — most
+        WMs focus a newly-mapped window regardless of stacking order, so
+        without this every launcher spawn silently steals input away
+        from tuicc. NOT abstract, but leaving it as a no-op is a much
+        more severe gap than the other optional methods here."""
 ```
 
-Four required methods, one optional. `get_state()` is the one that does the real translation work; `focus_region`/`focus_window`/`move_window_to_region` just need to know how to tell your WM "switch to this" or "move that there" — `move_window_to_region` exists specifically for the launcher: it spawns an app normally, waits for the new window to appear, then moves it onto whichever workspace the sidebar currently has selected, without switching your visible focus away from what you were doing. `mark_self()` is covered in its own section below, after the two reference providers — it's easier to explain once you've seen how `parse_tree()` actually works.
+Five required methods, three optional ones shown above (two more, `resolve_pid`/`set_floating_geometry`, exist for session-restore use cases not covered on this page — see `providers/base.py`'s own docstrings if you need them). `get_state()` is the one that does the real translation work; `focus_region`/`focus_window`/`move_window_to_region`/`close_window` just need to know how to tell your WM "switch to this," "move that there," or "close that" — `move_window_to_region` exists specifically for the launcher: it spawns an app normally, waits for the new window to appear, then moves it onto whichever workspace the sidebar currently has selected, without switching your visible focus away from what you were doing. `mark_self()`/`dismiss_self()`/`focus_self()` are covered in their own sections below, after the two reference providers — easier to explain once you've seen how `parse_tree()` actually works.
 
 ## The model you're translating into
 
@@ -207,8 +230,26 @@ class SwayProvider(Provider):
     def move_window_to_region(self, window_id: str, region_id: str) -> None:
         self.conn.command(f"[con_id={window_id}] move container to workspace number {region_id}")
 
-    def mark_self(self) -> None:
-        self.conn.command(f"mark --add {MARK_PREFIX}{os.getpid()}")
+    def close_window(self, window_id: str) -> None:
+        self.conn.command(f"[con_id={window_id}] kill")
+
+    def mark_self(self, app_id: str | None = None) -> None:
+        mark = f"{MARK_PREFIX}{os.getpid()}"
+        if app_id:
+            # Marks by WM criteria — no focus-timing assumption at all,
+            # so this is immune to the race the fallback below has.
+            self.conn.command(f'[app_id="{app_id}"] mark --add {mark}')
+            return
+        # Fallback only, when no self_app_id is configured — see
+        # "Filtering tuicc's own window" below for the known limitation
+        # this path (and only this path) still has.
+        self.conn.command(f"mark --add {mark}")
+
+    def dismiss_self(self) -> None:
+        self.conn.command(f"[con_mark={MARK_PREFIX}{os.getpid()}] move scratchpad")
+
+    def focus_self(self) -> None:
+        self.conn.command(f"[con_mark={MARK_PREFIX}{os.getpid()}] focus")
 
     def get_state(self) -> WMState:
         return parse_tree(self.conn.get_tree())
@@ -318,19 +359,41 @@ class I3Provider(Provider):
     def move_window_to_region(self, window_id: str, region_id: str) -> None:
         self.conn.command(f"[con_id={window_id}] move container to workspace number {region_id}")
 
-    def mark_self(self) -> None:
-        self.conn.command(f"mark --add {MARK_PREFIX}{os.getpid()}")
+    def close_window(self, window_id: str) -> None:
+        self.conn.command(f"[con_id={window_id}] kill")
+
+    def mark_self(self, app_id: str | None = None) -> None:
+        mark = f"{MARK_PREFIX}{os.getpid()}"
+        if app_id:
+            # Marks by WM criteria — no focus-timing assumption at all,
+            # so this is immune to the race the fallback below has. i3
+            # is X11-only, no "app_id" concept — its criteria keyword is
+            # "class" (see _leaf_to_window mapping window_class into the
+            # generic model's app_id field for the same reason).
+            self.conn.command(f'[class="{app_id}"] mark --add {mark}')
+            return
+        # Fallback only, when no self_app_id is configured — see
+        # "Filtering tuicc's own window" below for the known limitation
+        # this path (and only this path) still has.
+        self.conn.command(f"mark --add {mark}")
+
+    def dismiss_self(self) -> None:
+        self.conn.command(f"[con_mark={MARK_PREFIX}{os.getpid()}] move scratchpad")
+
+    def focus_self(self) -> None:
+        self.conn.command(f"[con_mark={MARK_PREFIX}{os.getpid()}] focus")
 
     def get_state(self) -> WMState:
         return parse_tree(self.conn.get_tree())
 ```
 
-Three concrete differences, and why each exists:
+Four concrete differences, and why each exists:
 
 - **`_unwrap_floating`** — i3 nests every floating window inside a `floating_con` container that holds none of the window's own properties (no `app_id`, no `name`, no `rect` that matches the actual window). The real data is one level down, in `node.nodes[0]`. Sway skips this step entirely because it flattens floating windows before you ever see them.
 - **`app_id` order flipped** — `leaf.window_class or leaf.app_id` instead of sway's `leaf.app_id or leaf.window_class`. i3 is X11-based and never has `app_id`; falling through to `"unknown"` without checking `window_class` first would silently discard real data i3 actually provides.
 - **De-duplication against `floating_nodes`** — this is the one that would have shipped as a real bug. i3's `workspace.leaves()` returns floating windows *in addition to* tiled ones, so naively porting sway's two-loop structure produces every floating window twice: once correctly flagged `floating=True` from the `floating_nodes` loop, once incorrectly flagged `floating=False` from `leaves()`. The fix is computing `floating_ids` once, up front, and skipping those ids in the `leaves()` loop.
 - **`focus_region` uses `"workspace number {id}"`, not `"workspace {id}"`** — both sway and i3 will *create a new workspace* if the argument doesn't exactly match an existing workspace's full name (which can include free text, not just a number, e.g. `"3: web"`). Prefixing with `number` tells the WM "match by numeric id, ignore any trailing name," which is almost always what you want when `region_id` came from tuicc's own model rather than from the user typing a name. `move_window_to_region`'s command is identical between the two providers — both use the same `"move container to workspace number {region_id}"` syntax.
+- **`mark_self`'s criteria keyword** — `[app_id="..."]` on sway, `[class="..."]` on i3, matching each WM's own criteria syntax for the same `self_app_id` value. `close_window`, `dismiss_self`, and `focus_self` are otherwise byte-identical between the two providers.
 
 If you're targeting a wlroots-based WM (sway, or a sway fork like `scroll`), start from `sway.py`. If you're targeting anything else speaking i3's IPC protocol (i3 itself, or another i3-compatible fork), start from `i3.py` and read the four differences above as a checklist of things to re-verify for your specific WM, not as universal truths — a different i3-family WM might handle floating windows differently again.
 
@@ -338,19 +401,22 @@ Notice in both files that `_leaf_to_window()` is a plain, local helper function 
 
 Also notice `focused` on a `Region` and `focused` on a `Window` are determined by two genuinely different mechanisms here — one from `tree.find_focused()`, one from comparing workspace numbers — and both derive from **the same single lookup** (`focused_ws_num`), computed once at the top, in both providers. An earlier draft of the sway provider computed workspace focus two different, inconsistent ways in two different places; if you're translating a WM with a similarly tree-shaped IPC, watch for that trap — resolve "what's focused" once, and derive everything else from that one answer.
 
-## Filtering tuicc's own window
+## Filtering tuicc's own window, dismissing it, and reclaiming focus
 
-Without `mark_self()`, tuicc would list itself as a window in its own sidebar and preview — its own terminal window is, after all, a real window your WM knows about. Both reference providers solve this the same way: sway and i3 both support **marks**, arbitrary labels a client can attach to a window over IPC, at runtime, with no cooperation needed from the terminal emulator hosting it.
+Without `mark_self()`, tuicc would list itself as a window in its own sidebar and preview — its own terminal window is, after all, a real window your WM knows about. Both reference providers solve this the same way: sway and i3 both support **marks**, arbitrary labels a client can attach to a window over IPC, at runtime, with no cooperation needed from the terminal emulator hosting it. `parse_tree()` skips any leaf carrying a mark starting with `MARK_PREFIX`, before it's ever turned into a `Window` — filtered once, at the source, so every module (sidebar, preview, and anything future) automatically gets clean data with no per-module filtering needed. The same mark is then reused by `dismiss_self()` (moves the marked window to the scratchpad) and `focus_self()` (focuses it) — three methods, one shared identity.
 
-`mark_self()` is called once, at startup, right after the provider is built — at that moment tuicc's own terminal window is assumed to still be the focused one, so `mark --add <name>` (no criteria prefix = applies to the focused container) reliably marks the right window. `parse_tree()` then skips any leaf carrying a mark starting with that prefix, before it's ever turned into a `Window` — filtered once, at the source, so every module (sidebar, preview, and anything future) automatically gets clean data with no per-module filtering needed.
+`mark_self(app_id=None)` has two paths:
+
+- **With `app_id`** (from `[wm] self_app_id` in config.toml, matching how you actually launch tuicc — see README's "Summoning tuicc") — marks by WM *criteria* (`[app_id="..."]` on sway, `[class="..."]` on i3), a lookup with no dependency on focus state at all. This is the recommended path, and the one both reference providers document as the setup users should actually use.
+- **Without `app_id`** (the fallback, when `self_app_id` isn't configured) — `mark --add <name>` with no criteria prefix applies to whatever's currently focused, assuming that's still tuicc's own window at the moment `mark_self()` runs (called once, at startup, right after the provider is built). This is a known, narrower limitation than it used to be: launching several instances in rapid, back-to-back succession (not normal keypress-paced usage) can still race this specific assumption — a not-yet-focused instance could mark a *different* instance's window as "itself." Setting `self_app_id` sidesteps this entirely; the fallback exists only for the case where a caller genuinely has no known app_id to give.
 
 **Why a prefix with the process's own PID, not a fixed string:** sway(5) states marks must be globally unique — "each identifier can only be set on a single window at a time." A shared literal string like `"tuicc-self"` breaks the moment a second tuicc instance runs: its `mark_self()` call would silently **steal** the mark away from the first instance (marks move, they don't duplicate), so the first instance would immediately stop filtering itself out. Suffixing with `os.getpid()` makes each instance's own mark genuinely unique, so multiple tuicc windows can coexist without stealing each other's mark. Filtering checks the *prefix*, not an exact match, so every instance still correctly excludes every *other* tuicc window too, not just its own — verified with two simultaneously-running instances, each correctly invisible to the other's preview.
 
-**A known, deliberately-unfixed limitation:** this still assumes tuicc's own window is the one currently focused at the moment `mark_self()` runs. Launching several instances in rapid, back-to-back succession (not normal keypress-paced usage) can race that assumption — a not-yet-focused instance could mark a *different* instance's window as "itself." The PID suffix prevents mark *collisions*, not this timing assumption. Fixing it properly would mean identifying "my own window" independent of focus timing (e.g. matching the PID of the terminal process hosting tuicc, walking up the process tree) — real complexity for a race nobody hits under normal, one-keypress-at-a-time usage.
+**`dismiss_self()` and `focus_self()` both target the same mark**, via `[con_mark=<mark>] move scratchpad` and `[con_mark=<mark>] focus` respectively — no separate identity-resolution logic, they just reuse whatever `mark_self()` already established. `dismiss_self()` is the WM-side half of tuicc's persistent-process lifecycle (see [Architecture: Process lifecycle](Architecture#process-lifecycle-dismiss-vs-quit)) — `main.py` calls it instead of exiting, wherever a handler used to mean "quit." `focus_self()` is called right after `main.py`'s `pending_moves` loop moves a freshly spawned or restored window into place — without it, the newly-mapped window silently steals keyboard focus away from tuicc on sway/i3 (and most other WMs), since focus-on-map happens regardless of stacking order even though tuicc, a floating window, stays visually on top. This isn't an edge case; it breaks the launcher's first spawn every time if left unimplemented.
 
-**If your WM has no equivalent concept to marks:** leave `mark_self()` unimplemented. It's not `@abstractmethod` specifically for this — the base class's default is a documented no-op. Your provider will work fully otherwise; tuicc will just show up as an ordinary window in its own sidebar/preview, a known degraded case, not a crash.
+**If your WM has no equivalent concept to marks:** leave all three methods unimplemented. None of them are `@abstractmethod` for this reason — the base class's defaults are documented no-ops. Your provider will work otherwise; tuicc will just show up as an ordinary window in its own sidebar/preview (no `mark_self()`), won't hide on dismiss (no `dismiss_self()`), and may lose input focus to spawned windows (no `focus_self()`) — known degraded cases, not crashes, but `focus_self()`'s gap in particular is severe enough to prioritize if your WM can support it at all.
 
-**One more thing worth knowing if your WM's own window placement matters here:** filtering tuicc out of the window *list* doesn't, by itself, stop it from occupying space in a tiled split — a filtered-but-still-tiled tuicc window would leave a "hole" in its neighbors' geometry (they were laid out assuming it was there). tuicc's own recommended setup works around this by running floating (a WM config rule, e.g. sway's `for_window [app_id="tuicc"] floating enable`), so it's never part of the tiled tree's space allocation in the first place — this is a WM-config concern for whoever's *running* tuicc, not something your provider needs to solve in code.
+**One more thing worth knowing if your WM's own window placement matters here:** filtering tuicc out of the window *list* doesn't, by itself, stop it from occupying space in a tiled split — a filtered-but-still-tiled tuicc window would leave a "hole" in its neighbors' geometry (they were laid out assuming it was there). tuicc's own recommended setup works around this by launching straight into the scratchpad (a WM config rule, e.g. sway's `for_window [app_id="tuicc_scratch"] move scratchpad` — see README's "Summoning tuicc"), so it's never part of the tiled tree's space allocation in the first place — this is a WM-config concern for whoever's *running* tuicc, not something your provider needs to solve in code.
 
 ## Handling window layouts that don't map cleanly onto sway's model
 
