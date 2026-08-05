@@ -4,6 +4,8 @@ This page is for trying tuicc out and making it look/feel the way you want, with
 
 ## First launch, the short version
 
+Want the absolute fastest path instead? Skip to [Quick install](#quick-install) below — one command does steps 2-4 here for you, plus the keybind-toggle setup from "Launching it with a keybind instead". The steps below are for understanding what's actually happening, or if you'd rather do it by hand.
+
 1. Make sure sway or i3 is already running — tuicc talks to a live window manager, it doesn't do anything on its own.
 2. Install it:
    ```bash
@@ -29,9 +31,37 @@ That's the whole setup. Everything below explains each of these steps in more de
 
 tuicc currently works on **sway** and **i3** (other window managers are coming — see the [main README](https://github.com/Lshika-linux/tuicc)). You need a working sway or i3 session already running.
 
+## Quick install
+
+The fastest way to get tuicc running as your actual daily-driver setup — not just a one-off look — is one command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Lshika-linux/tuicc/main/install.sh | bash
+```
+
+This does everything the manual sections below walk through by hand, including the keybind toggle from "Launching it with a keybind instead":
+
+- Clones tuicc into `~/.local/share/tuicc` and sets up its own venv.
+- Detects whether you're running sway or i3 (asks if it can't tell).
+- Asks which terminal to run tuicc in, and what keybind should summon it — sensible defaults for both (whichever terminal you're running the installer from, and `$mod+Tab`).
+- Asks whether tuicc should show fullscreen or as a plain floating window. **Fullscreen is the default** — a fresh install gives you the full experience right away, no WM-config tweaking needed first; floating is a tweak you can opt into later (see [Config Reference](Config-Reference#wm)'s `fullscreen_only`).
+- Writes all of that into `~/.config/tuicc/config.toml` for you, and installs a ready-made toggle script to `~/.local/bin/tuicc_toggle.py`.
+- Shows you the exact WM config block it wants to add and **asks before touching your WM config** — say no and it just prints the block for you to paste in and reload yourself. Never edits anything silently.
+
+Re-running it later is safe: it `git pull`s the existing checkout instead of re-cloning, and never overwrites a `config.toml` you already have.
+
+Prefer to see exactly what it does before running it, or don't want to pipe a script straight into `bash`? Download it first, read it, then run it yourself:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Lshika-linux/tuicc/main/install.sh -o install.sh
+bash install.sh
+```
+
+Everything from here down walks through what that script does, by hand — useful for understanding the pieces, customizing something the installer doesn't ask about, or if you'd rather not run someone else's script sight-unseen at all.
+
 ## Installing
 
-Open a terminal and run these lines one at a time:
+The manual, step-by-step version — if you just want it running as fast as possible, use [Quick install](#quick-install) above instead. Otherwise, open a terminal and run these lines one at a time:
 
 ```bash
 git clone https://github.com/Lshika-linux/tuicc
