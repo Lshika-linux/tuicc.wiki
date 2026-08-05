@@ -77,6 +77,7 @@ provider = "sway"
 total_workspaces = 10
 self_app_id = ""
 return_to_origin = false
+fullscreen_only = true
 ```
 
 | Key | Type | Description |
@@ -85,8 +86,9 @@ return_to_origin = false
 | `total_workspaces` | integer | How many workspace slots the sidebar always shows, regardless of how many are actually in use. Empty slots render thin; occupied ones grow to list every window. |
 | `self_app_id` | string | Empty by default. If set (e.g. `"tuicc_scratch"`, matching how you launch tuicc — see [Summoning tuicc](https://github.com/Lshika-linux/tuicc#summoning-tuicc) in the README), sway/i3 mark and dismiss tuicc's own window by WM criteria instead of "whatever's currently focused" — removes a focus-timing race on the fallback path (empty string). |
 | `return_to_origin` | bool | Off by default. If `true`, pressing top-level `Escape` also focuses back to whatever window/region had focus right before tuicc's own window was last focused — on top of the normal dismiss. |
+| `fullscreen_only` | bool | Packaged default `true` (a config missing this key entirely falls back to `false` instead — deliberate, so upgrading an existing config doesn't silently change its behavior; only a fresh install gets `true`). When `true`, tuicc re-asserts fullscreen on itself right after a launcher spawn or session restore resolves — sway/i3 both drop a container back to plain floating the instant *any* new window is mapped anywhere in your session, even briefly on tuicc's own workspace before tuicc gets a chance to move it elsewhere (see [Architecture](Architecture) for the underlying mechanism). Only meaningful if your WM config's `for_window` rule (or the toggle scripts in `contrib/`, which read this same value at runtime) actually uses `fullscreen enable` in the first place — set this `false` and drop `fullscreen enable` from your `for_window` rule if you'd rather run tuicc as a plain floating window. |
 
-**Not a config.toml key, but a required setup step:** tuicc needs your WM to launch it floating, scratchpadded, and bound to a toggle key — and, ideally, tagged with a stable `self_app_id` so it can mark and dismiss its own window unambiguously. Rather than duplicate that setup here, see the README's [Summoning tuicc](https://github.com/Lshika-linux/tuicc#summoning-tuicc) section for the full per-WM snippets (sway/scroll, i3, Hyprland, niri) and `contrib/sway/tuicc_toggle.py` for a single-key summon/dismiss/focus toggle script.
+**Not a config.toml key, but a required setup step:** tuicc needs your WM to launch it floating, scratchpadded, and bound to a toggle key — and, ideally, tagged with a stable `self_app_id` so it can mark and dismiss its own window unambiguously. [Quick install](Getting-Started#quick-install) (`install.sh`) sets all of this up for you, `fullscreen_only` included. Doing it by hand instead? See the README's [Summoning tuicc](https://github.com/Lshika-linux/tuicc#summoning-tuicc) section for the full per-WM snippets (sway/scroll, i3, Hyprland, niri) and `contrib/sway/tuicc_toggle.py`/`contrib/i3/tuicc_toggle.py` for ready-made single-key summon/dismiss/focus toggle scripts.
 
 ---
 
@@ -233,6 +235,8 @@ shell_true = false
 ```
 
 The module actually shown in the default layout — a vertical list, not capped at any fixed number of entries (the old 4-slot grid design was replaced with a plain list, so add as many as you like, limited only by how tall the box is). Same base fields as `quick_actions.action`, plus two more:
+
+**On i3:** the `swaylock`/`swaymsg exit` commands shown above are sway defaults. [Quick install](Getting-Started#quick-install) detects i3 and swaps them for `i3lock`/`i3-msg exit` automatically; a manual git-clone setup needs the Lock/Logout `command` fields edited by hand (see the comment above `[[power_menu.action]]` in `config.toml`).
 
 | Key | Type | Required | Description |
 |---|---|---|---|
