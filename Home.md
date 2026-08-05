@@ -7,7 +7,7 @@ Here lives the documentation for [tuicc](https://github.com/Lshika-linux/tuicc) 
 ## Pages
 
 
-- **[Getting Started](Getting-Started)** — If you just thought "this is cool, and I wanna try it, but I'm new to all of this / don't really understand what's going on.." Don't worry, I care and wanna help you to use tuicc <3, click on this page!
+- **[Getting Started](Getting-Started)** — If you just thought "this is cool, and I wanna try it, but I'm new to all of this / don't really understand what's going on.." Don't worry, I care and wanna help you to use tuicc <3, click on this page! (There's a one-command [Quick install](Getting-Started#quick-install) now too, if you just want it running.)
 
 - **[Architecture](Architecture)** — how the core (provider layer, layout engine, input routing) fits together, the RenderContext pattern, tuicc's persistent-process lifecycle (dismiss vs. quit), and what my thought process was behind certain design decisions (floating window handling, why spatial navigation was tried and then removed).
 - **[Config Reference](Config-Reference)** — everything `config.toml` - every accepted value, with examples. If you're customizing tuicc and the inline config comments aren't enough, this is for you.
