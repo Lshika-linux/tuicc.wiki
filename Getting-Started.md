@@ -106,7 +106,8 @@ python main.py
 
 tuicc is meant to run as one long-lived process that your WM shows and hides, not something you relaunch each time you want it. The real setup: launch tuicc once (by hand, or from your WM's startup config), then bind a key that toggles its window in and out of view — it stays running in the background the whole time, ready instantly the next time you summon it. tuicc can't set this up for itself — it's a couple of lines in your WM's own config file, not tuicc's.
 
-Pick the sway or i3 snippet below (the README's [Summoning tuicc](https://github.com/Lshika-linux/tuicc#summoning-tuicc) section also has Hyprland/niri versions, though those WMs don't have a tuicc provider yet). Both launch tuicc tagged with a stable identity (`tuicc_scratch`) so the WM config can target its window specifically:
+Here's the plain sway version — tagged with a stable identity
+(`tuicc_scratch`) so the WM config can target its window specifically:
 
 ```
 # ~/.config/sway/config
@@ -115,7 +116,12 @@ for_window [app_id="tuicc_scratch"] move scratchpad
 bindsym $mod+grave [app_id="tuicc_scratch"] scratchpad show
 ```
 
-i3 users: swap `--app-id` for i3's `class`-based criteria — see the README's i3 snippet.
+i3 users: swap `--app-id` for i3's `class`-based criteria. See
+[Summoning tuicc](Summoning-Tuicc) for the full i3 snippet, the
+ready-made single-key toggle scripts (recommended over the raw
+`exec`/`for_window` lines above — they also re-assert fullscreen
+correctly, see below), Hyprland/niri versions, and the reasoning
+behind each line.
 
 - Swap `$mod+grave` (Super + `` ` ``) for whichever key combo you want.
 - Swap `kitty` for whatever terminal you actually use — most accept the same `--app-id` (or `--class`) flag; check your terminal's manpage if it doesn't.
