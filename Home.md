@@ -9,6 +9,7 @@ Here lives the documentation for [tuicc](https://github.com/Lshika-linux/tuicc) 
 
 - **[Getting Started](Getting-Started)** — If you just thought "this is cool, and I wanna try it, but I'm new to all of this / don't really understand what's going on.." Don't worry, I care and wanna help you to use tuicc <3, click on this page! (There's a one-command [Quick install](Getting-Started#quick-install) now too, if you just want it running.)
 
+- **[Summoning tuicc](Summoning-Tuicc)** — the full per-WM reference for the toggle-key setup (sway, i3, Hyprland, niri), including the by-hand snippets and the reasoning behind each line — Getting Started has the short version.
 - **[Architecture](Architecture)** — how the core (provider layer, layout engine, input routing) fits together, the RenderContext pattern, tuicc's persistent-process lifecycle (dismiss vs. quit), and what my thought process was behind certain design decisions (floating window handling, why spatial navigation was tried and then removed).
 - **[Config Reference](Config-Reference)** — everything `config.toml` - every accepted value, with examples. If you're customizing tuicc and the inline config comments aren't enough, this is for you.
 - **[Writing a WM Provider](Writing-a-WM-Provider)** — an expansion to the README's version, including a step-by-step look at how I was building a provider against a real WM's IPC, and how to approach window layouts that don't map cleanly onto sway's model. (scrollable WMs are still haunting me in the depths of my backlog)
