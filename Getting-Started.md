@@ -140,7 +140,7 @@ Reload your WM config (`$mod+Shift+c` by default) and try your new keybind. Pres
 | **Up/Down** | Same as Tab/Shift+Tab |
 | **Left/Right** | Jump straight to the next/previous section's first item |
 | *h/j/k/l* (optional) | Same as the arrow keys above, but only active if you turn on `vim_mode` in your config — off by default so those letters keep reaching the launcher |
-| **Enter** | Do the selected thing — switch to that workspace, focus that window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu action — then dismiss tuicc (hide it, keep it running in the background) unless you're in the launcher or connectivity, which stay open |
+| **Enter** | Do the selected thing — switch to that workspace, focus that window, connect/disconnect wifi or bluetooth, launch an app, flip a system toggle, control media playback, or run a power-menu action — then dismiss tuicc (hide it, keep it running in the background) unless you're in the launcher, connectivity, sessions, control, or media modules, which stay open |
 | **Escape** | Same dismiss as Enter, without doing anything first |
 | *any letter/number key* | Start typing to open the launcher and search for an app, from anywhere (press **i** first if `vim_mode` is on) |
 | **Ctrl+C** | The only way to actually quit tuicc and end the process — an ordinary terminal interrupt, not a tuicc keybind |
