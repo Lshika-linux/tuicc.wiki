@@ -1,6 +1,6 @@
 # Writing a Module
 
-A module is a self-contained file under `src/tuicc/modules/` that owns two things: how it draws itself, and where its own focusable items are. The core (`main.py`, `render.py`) never knows a specific module exists beyond its name in a registry — this page explains the contract a module needs to follow, using the built-in modules (`sidebar`, `preview`, `launcher`, `connectivity`, `power_menu`, plus `quick_actions` and `clock`, both fully working but not placed in the default layout) as worked examples.
+A module is a self-contained file under `src/tuicc/modules/` that owns two things: how it draws itself, and where its own focusable items are. The core (`main.py`, `render.py`) never knows a specific module exists beyond its name in a registry — this page explains the contract a module needs to follow, using the built-in modules (`sidebar`, `preview`, `launcher`, `connectivity`, `control`, `media`, `power_menu`, `sessions`, plus `quick_actions` and `clock`, both fully working but not placed in the default layout) as worked examples.
 
 ## The contract: two functions
 
@@ -32,7 +32,8 @@ That's the entire interface. No base class, no required inheritance — `render.
 | `ctx.search_query` | Current launcher search text |
 | `ctx.search_selected_index` | Which launcher result is highlighted |
 | `ctx.wifi_networks` / `ctx.bluetooth_devices` | Cached connectivity state, refreshed from a background thread |
-| `ctx.connectivity` | The `ConnectivityWorker` itself, for modules that need to request a connect/disconnect |
+| `ctx.status` | The shared `StatusWorker` itself (`status_worker.py`) — one background poll thread every domain registers against: wifi/bluetooth (`connectivity.py`), audio sinks + MPRIS players (`media.py`), and one domain per `[[control.toggle]]` entry (`control.py`). `ctx.status.get(domain_name)` reads the cached snapshot (`None` means "last poll errored or hasn't run yet," not "genuinely empty" — see `get_error(domain_name)` alongside it), `ctx.status.request_action(domain_name, action_name, arg)` queues a write, `ctx.status.is_pending(domain_name, key)` tells you whether that write is still in flight (for a blink/pending visual state). If your module needs its own polled/actionable thing, register a new `Domain` in `main.py` against this same worker rather than rolling your own background thread. |
+| `ctx.cava` | `None` unless the media module specifically wired one up — the one field here that ISN'T unconditionally populated, since it's a `CavaReader` (`media/cava.py`) media.py alone needs, not a general-purpose worker every module could plausibly want. See that module's own docstring if you're building something with a similar "continuous stream, not a periodic poll" shape. |
 
 Take only what you need; ignore the rest. A module that doesn't care about `pending_confirm` never has to mention it.
 
@@ -75,7 +76,7 @@ Register it, alongside whatever else `render.py` already has:
 
 ```python
 # render.py
-from tuicc.modules import sidebar, preview, launcher, connectivity, power_menu, quick_actions, clock
+from tuicc.modules import sidebar, preview, launcher, connectivity, control, media, power_menu, quick_actions, clock
 
 MODULES = {
     "sidebar": sidebar.draw,
@@ -84,6 +85,8 @@ MODULES = {
     "clock": clock.draw,
     "launcher": launcher.draw,
     "connectivity": connectivity.draw,
+    "control": control.draw,
+    "media": media.draw,
     "power_menu": power_menu.draw,
 }
 
@@ -94,9 +97,13 @@ NAV_PROVIDERS = {
     "clock": clock.nav_items,
     "launcher": launcher.nav_items,
     "connectivity": connectivity.nav_items,
+    "control": control.nav_items,
+    "media": media.nav_items,
     "power_menu": power_menu.nav_items,
 }
 ```
+
+(the real `render.py` also has `sidebar_compact` and `sessions` in both registries — trimmed here to keep the example focused on what's actually changing.)
 
 Add it to a preset if you want it visible:
 
@@ -146,9 +153,10 @@ TARGET_KIND = "your_kind"
 
 def handle(ctx, item, cfg):
     # ctx here is an ActionContext (actions.py) — bundles ctx.provider and
-    # ctx.connectivity — NOT the same object as the RenderContext also
-    # called ctx in draw()/nav_items(). Same name, different type; don't
-    # mix them up.
+    # ctx.status — NOT the same object as the RenderContext also called
+    # ctx in draw()/nav_items() (that one ALSO has a .status field, same
+    # name, but it's the RenderContext's, a different attribute on a
+    # different type — don't mix the two up).
     ...
     return should_dismiss, pending_confirm_or_None
 ```
@@ -181,9 +189,17 @@ HANDLERS = {
 ACTION_HANDLERS.update(connectivity.HANDLERS)
 ```
 
-Use one `TARGET_KIND` constant for a module with a single kind of action, or a `HANDLERS` dict for a module whose items need genuinely different behavior depending on which kind of item was selected — both are established, valid patterns.
+Use one `TARGET_KIND` constant for a module with a single kind of action (`control.py`, `power_menu.py`, `quick_actions.py`), or a `HANDLERS` dict for a module whose items need genuinely different behavior depending on which kind of item was selected (`connectivity.py`'s two kinds above; `media.py` has three — `media_row`, `media_transport`, `media_output` — and `sessions.py` has its own too) — all established, valid patterns.
 
 If your module's items are purely informational (nothing to *do* on confirm — like the clock above), just return `[]` from `nav_items()` and skip `target_kind` entirely.
+
+## Two-level modules: browsing vs. expanded
+
+`sessions.py` and `media.py` both need more interactive surface than one `NavItem` per row can hold — a session slot has separate save/load/delete actions, a media player has separate previous/play-pause/next actions. Neither exposes all of that at once. Level 1 (*browsing*) reports exactly one `NavItem` per row, the whole row selectable; pressing confirm on it (`handle_row`) doesn't run an action at all — it just flips a module-level "this one's expanded" flag and returns `(False, None)` like any other non-dismissing handler. Level 2 (*expanded*) is where `nav_items()` reports the real sub-action items, but only for whichever row is currently expanded; every other row stays collapsed to its single row-item.
+
+This solved a real problem, not just a taste preference: an earlier version of `media.py` reported all of a player's transport controls (prev/play/next) as always-active `NavItem`s positioned near the box's right edge. With `tab_order = "columns_first"` (sorts by x before y), those items — visually near the top of the box — sorted late in the *whole app's* Tab order, since their x was large even though their y was small. Collapsing to one item per row at level 1 sidesteps the whole class of problem: a row-based module's single item is always positioned the same predictable way every other module's rows are.
+
+Module-level state (`_expanded_slot`/`_expanded_bus_name`, a plain module-global, not something threaded through `RenderContext`) tracks which row is expanded; a `collapse()` function resets it and returns whatever was expanded, so the caller (`main.py`) can reselect that row's own id — without this, `nav_items()` stops reporting the just-selected sub-action's id the instant it collapses (Escape, or `active_module` moving elsewhere), which trips the stale-selection recovery into jumping to the sidebar instead of landing back on the row. `is_expanded()` lets `main.py` know whether Escape should collapse the module instead of dismissing tuicc, and whether Tab/Shift+Tab's module-wrap behavior needs to treat this module specially while it's mid-expansion. See `media.py`'s own module docstring for the full reasoning, including the dynamic-list wrinkle sessions.py's fixed 3 slots don't have (a player can appear/quit/reorder between polls — `_expanded_bus_name` tracks by stable D-Bus identity, not list position, and self-corrects if that player disappears while expanded).
 
 ## Drawing patterns worth reusing
 
