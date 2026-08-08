@@ -303,4 +303,93 @@ bluetooth_backend = "bluez"
 | `wifi_backend` | string | Which wifi backend to use. Built in: `iwd`. |
 | `bluetooth_backend` | string | Which bluetooth backend to use. Built in: `bluez`. |
 
-`iwd` is talked to directly over D-Bus (not by parsing `iwctl`'s text output — its signal-strength display uses ANSI color to encode strength, not something safely text-parseable). `bluez` is driven via `bluetoothctl` CLI text, which doesn't have that problem. Connection requests run on a background thread — the render loop only ever reads cached state, never blocks waiting for a connect/disconnect to finish.
+`iwd` is talked to directly over D-Bus (not by parsing `iwctl`'s text output — its signal-strength display uses ANSI color to encode strength, not something safely text-parseable). `bluez` is driven via `bluetoothctl` CLI text, which doesn't have that problem. Connection requests run on a background thread (`StatusWorker`, see [Architecture](Architecture#statusworker-one-background-poll-thread-for-everything-that-isnt-the-wm)) — the render loop only ever reads cached state, never blocks waiting for a connect/disconnect to finish.
+
+---
+
+## `[audio]`
+
+```toml
+[audio]
+audio_backend = "wpctl"
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `audio_backend` | string | Which audio backend to use. Built in: `wpctl` (WirePlumber's own CLI — the right pick for basically every current sway/i3 setup, since PipeWire is the norm), `pactl` (plain PulseAudio fallback). |
+
+Only used by the media module's output-device switching — "music plays, route it to headphones" reuses this the same way `set_default_sink` is one flow, not the media module's own separate concern. Read via `.get()`-with-default (`"wpctl"`), not direct indexing the way `[network]`'s own backend fields are above — this section is newer (R5) than `[network]`, and an existing `config.toml` from before it existed must not hard-crash on load just because the whole section is missing.
+
+## Media module — no config section
+
+There's no `[media]` section, deliberately — the module works automatically off whatever's running: any MPRIS-capable player (browsers, Spotify, mpv with the `mpv-mpris` plugin, ...) shows up in "Now Playing" the moment it starts, no per-app registration needed. The one thing it reads from config is `[audio] audio_backend` above, for output switching.
+
+**Optional: the `cava` audio visualizer.** If the `cava` binary is on your `PATH`, a small live frequency-bar strip renders next to the Output list. If it isn't, the media module just... doesn't show one — no error, no warning, nothing to configure. This is a deliberate product decision, not a gap: a missing *optional* visual extra has zero functional impact (unlike a real backend actually not working), so it doesn't get the same "surface it loudly" treatment `[[control.toggle]]` errors below do. `install.sh` prints a one-line note if `cava` isn't found, but never installs it for you — see the main README's "Optional external tools" section.
+
+---
+
+## `[[control.toggle]]`
+
+The control module: arbitrary user-defined toggles and cycles — night light, airplane mode, power profiles, do-not-disturb, mic mute, whatever on/off (or multi-state) shell command your own setup already has. Zero code needed per toggle; everything is `status_command`/`command` pairs you write yourself, same trust model as `[[power_menu.action]]`'s `command`.
+
+```toml
+[[control.toggle]]
+label = "Night Light"
+shell_true = false
+
+  [[control.toggle.state]]
+  name = "on"
+  status_command = "pgrep -f gammastep"
+  command = "gammastep -O 4500"
+
+  [[control.toggle.state]]
+  name = "off"
+  command = "pkill -f gammastep"
+```
+
+**A binary toggle and a multi-way cycle are the same mechanism, not two separate features.** Every `[[control.toggle]]` needs `label`, `shell_true`, and **2 or more** `[[control.toggle.state]]` blocks — Enter always advances to the next state, wrapping back to the first after the last. A 2-state block (above) IS a plain on/off toggle; add a third `[[control.toggle.state]]` and it becomes a 3-way cycle instead, no different contract, no separate config shape:
+
+```toml
+[[control.toggle]]
+label = "Performance Mode"
+shell_true = true
+
+  [[control.toggle.state]]
+  name = "power-saver"
+  status_command = "[ \"$(powerprofilesctl get)\" = power-saver ]"
+  command = "powerprofilesctl set power-saver"
+  color = "blue"
+
+  [[control.toggle.state]]
+  name = "balanced"
+  status_command = "[ \"$(powerprofilesctl get)\" = balanced ]"
+  command = "powerprofilesctl set balanced"
+  color = "white"
+
+  [[control.toggle.state]]
+  name = "performance"
+  command = "powerprofilesctl set performance"
+  color = "red"
+```
+
+| Key | Type | Required | Description |
+|---|---|---|---|
+| `label` | string | yes | Shown in the UI, once per toggle (not per state). |
+| `shell_true` | bool | no (defaults to `false`) | Same meaning as `[[power_menu.action]]`'s own `shell_true` — `false` (default) runs `status_command`/`command` as plain arguments, no shell involved; `true` only if either genuinely needs shell syntax (pipes, `;`, `&&`, `$VARS`, `[ ... ]` tests) — see [SECURITY](https://github.com/Lshika-linux/tuicc/blob/main/SECURITY) for why this is opt-in. Applies to every state's commands under this toggle, not settable per-state. |
+
+Each `[[control.toggle.state]]` block:
+
+| Key | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Internal state name — shown as `[name]` text next to the dot, but only for a 3+-state toggle (see "Dot rendering" below). |
+| `status_command` | string | on every state **except the last** | Exit code 0 means "the toggle is currently in THIS state." Checked in declaration order, first match wins. The last state may omit it entirely — if none of the earlier `status_command`s matched, the current state must be whichever one is left, by elimination, not a guess. |
+| `command` | string | yes | Run when Enter advances the toggle **into** this state (i.e. this is the target state's own activation command, not a repeat of whichever state you're leaving). |
+| `color` | string | no | Same format as `[theme]` colors (`"inherit"` / named / `"#hex"` / `[R,G,B]`). Omit it to use the module's own default dot color for that state instead. |
+
+**Dot rendering:** a 2-state toggle shows no `[state]` text at all — just a dot, filled for whichever state is declared **first** in the file, outline for the other, the same convention connectivity's connected/disconnected dot already uses. Declare your "on"/active state first if you want the filled dot to mean what you'd expect (every built-in example does). A 3+-state cycle keeps the `[name]` text next to the dot, since a plain filled/outline dot can't distinguish which of 3+ states you're in on its own — only per-state `color` can (see Performance Mode above, where each state gets its own color instead of relying on fill/outline).
+
+**No-silent-failure applies to your own commands too.** If a state's `command` fails fast (exits within a short window — not a genuine long-runner like `sleep infinity` for an idle-inhibit toggle), the real captured error (stdout+stderr) shows in the UI instead of the toggle just silently staying in its old state with no explanation — see [Architecture: StatusWorker](Architecture#statusworker-one-background-poll-thread-for-everything-that-isnt-the-wm) for the general mechanism (`get_action_error`), found live specifically while building this module (a misconfigured `gammastep` command with no visible feedback at all was the original motivating case).
+
+`config.toml`'s packaged default ships six commented-out examples (Airplane Mode, Night Light, Mic Mute, Idle Inhibit, Do Not Disturb, Performance Mode) — broadly-applicable picks, not a "recommended defaults" list; several assume tools (mako, gammastep, `powerprofilesctl`) you may not have. Uncomment what applies to you, adapt the rest to your own tools. **Not shown in the default layout preset unless you add `control` to it** — like `quick_actions`/`clock`, the module exists and works but needs a `[[box]]` entry (see [Layout](#layout) above) to actually render.
+
+---
