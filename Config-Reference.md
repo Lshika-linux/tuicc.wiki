@@ -320,9 +320,18 @@ audio_backend = "wpctl"
 
 Only used by the media module's output-device switching — "music plays, route it to headphones" reuses this the same way `set_default_sink` is one flow, not the media module's own separate concern. Read via `.get()`-with-default (`"wpctl"`), not direct indexing the way `[network]`'s own backend fields are above — this section is newer (R5) than `[network]`, and an existing `config.toml` from before it existed must not hard-crash on load just because the whole section is missing.
 
-## Media module — no config section
+## `[media]`
 
-There's no `[media]` section, deliberately — the module works automatically off whatever's running: any MPRIS-capable player (browsers, Spotify, mpv with the `mpv-mpris` plugin, ...) shows up in "Now Playing" the moment it starts, no per-app registration needed. The one thing it reads from config is `[audio] audio_backend` above, for output switching.
+```toml
+[media]
+visible_slots = 3
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `visible_slots` | int | How many rows the Now Playing list and the Output list *each* show at once before scrolling kicks in (a fixed-slot-plus-scroll mechanic — unfilled slots show as `[empty - player N]`/`[empty - output N]`, more than fit scrolls, reachable via Tab/Shift+Tab's own "peek" items). Defaults to `3` when this key (or the whole `[media]` table) is absent. `[sysmon]`'s own `visible_slots` below is the identical mechanic for the System module's window list — each configured independently, not one shared global. Found live, asked for directly, same session as `[[sysmon.block]]` below: "Počet viditelných řádků, visible slots a to same i pro media" (the visible-row count, and the same for media too). |
+
+Otherwise the module works automatically off whatever's running: any MPRIS-capable player (browsers, Spotify, mpv with the `mpv-mpris` plugin, ...) shows up in "Now Playing" the moment it starts, no per-app registration needed. The only other thing it reads from config is `[audio] audio_backend` above, for output switching.
 
 **Optional: the `cava` audio visualizer.** If the `cava` binary is on your `PATH`, a small live frequency-bar strip renders next to the Output list. If it isn't, the media module just... doesn't show one — no error, no warning, nothing to configure. This is a deliberate product decision, not a gap: a missing *optional* visual extra has zero functional impact (unlike a real backend actually not working), so it doesn't get the same "surface it loudly" treatment `[[control.toggle]]` errors below do. `install.sh` prints a one-line note if `cava` isn't found, but never installs it for you — see the main README's "Optional external tools" section.
 
@@ -394,9 +403,22 @@ Each `[[control.toggle.state]]` block:
 
 ---
 
-## `[[sysmon.block]]`
+## `[sysmon]`
 
-The System module (`sysmon`): a scrollable per-window CPU/RAM list on top (CLOSE/KILL/NICE actions, no config section of its own — see "No per-window config" below), and a compact stats grid in the middle — CPU/RAM/DISK/LOAD/CPUTEMP/HOT/SWAP — where **every value shown, its position, and its warning/urgent coloring is a real config value**, not something the module assumes for you. `[[sysmon.block]]` is one entry per metric block:
+The System module: a scrollable per-window CPU/RAM list on top (CLOSE/KILL/NICE actions), and a compact stats grid in the middle — CPU/RAM/DISK/LOAD/CPUTEMP/HOT/SWAP — where **every value shown, its position, and its warning/urgent coloring is a real config value**, not something the module assumes for you.
+
+```toml
+[sysmon]
+visible_slots = 3
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `visible_slots` | int | How many window rows show at once before the list starts scrolling — identical mechanic to `[media]`'s own `visible_slots` above, configured independently. Defaults to `3`. |
+
+### `[[sysmon.block]]`
+
+The stats grid's own per-metric configuration, one entry per block:
 
 ```toml
 [[sysmon.block]]
@@ -467,7 +489,7 @@ row = 2
 
 **Falls back to the packaged layout above when `[sysmon]` has no `[[block]]` entries at all** (a fresh install, or an existing `config.toml` predating this section) — same `.get()`-with-fallback reasoning `[audio]` above established for a section landing after initial release. **The moment you add even one `[[sysmon.block]]` entry, the packaged default stops applying entirely** — list every block you want visible, not just the ones you're changing, or the rest will simply disappear.
 
-**No per-window config.** The scrollable window list above the stats grid (CPU/RAM per window, CLOSE/KILL/NICE) has no config section of its own — it always shows every real window across every workspace, 3 visible at once (same fixed-slot-plus-scroll mechanic the media module's Now Playing/Output lists use), sorted by resource drain (most CPU-intensive first, RSS as a tiebreak). NICE only ever writes `0`-`19` (positive/"nicer" only) — lowering niceness needs `CAP_SYS_NICE`/root tuicc doesn't assume it has.
+**The per-window list itself has no per-row config** beyond `[sysmon] visible_slots` above — it always shows every real window across every workspace, sorted by resource drain (most CPU-intensive first, RSS as a tiebreak), not user-reorderable. NICE only ever writes `0`-`19` (positive/"nicer" only) — lowering niceness needs `CAP_SYS_NICE`/root tuicc doesn't assume it has.
 
 **Not shown in the default layout preset unless you add `sysmon` to it** — like `control`/`quick_actions`/`clock`, the module exists and works but needs a `[[box]]` entry (see [Layout](#layout) above) to actually render.
 
