@@ -393,3 +393,82 @@ Each `[[control.toggle.state]]` block:
 `config.toml`'s packaged default ships six commented-out examples (Airplane Mode, Night Light, Mic Mute, Idle Inhibit, Do Not Disturb, Performance Mode) — broadly-applicable picks, not a "recommended defaults" list; several assume tools (mako, gammastep, `powerprofilesctl`) you may not have. Uncomment what applies to you, adapt the rest to your own tools. **Not shown in the default layout preset unless you add `control` to it** — like `quick_actions`/`clock`, the module exists and works but needs a `[[box]]` entry (see [Layout](#layout) above) to actually render.
 
 ---
+
+## `[[sysmon.block]]`
+
+The System module (`sysmon`): a scrollable per-window CPU/RAM list on top (CLOSE/KILL/NICE actions, no config section of its own — see "No per-window config" below), and a compact stats grid in the middle — CPU/RAM/DISK/LOAD/CPUTEMP/HOT/SWAP — where **every value shown, its position, and its warning/urgent coloring is a real config value**, not something the module assumes for you. `[[sysmon.block]]` is one entry per metric block:
+
+```toml
+[[sysmon.block]]
+metric = "cpu"
+column = 1
+row = 1
+warning = 70
+urgent = 90
+
+[[sysmon.block]]
+metric = "cputemp"
+column = 1
+row = 2
+warning = 75
+urgent = 90
+
+[[sysmon.block]]
+metric = "hot"
+column = 1
+row = 3
+warning = 75
+urgent = 90
+
+[[sysmon.block]]
+metric = "ram"
+column = 2
+row = 1
+warning = 75
+urgent = 90
+
+[[sysmon.block]]
+metric = "disk"
+column = 2
+row = 2
+warning = 80
+urgent = 95
+
+[[sysmon.block]]
+metric = "load"
+column = 3
+row = 1
+
+[[sysmon.block]]
+metric = "swap"
+column = 3
+row = 2
+```
+
+(This is the packaged default, reproduced in full — see "Falls back to the packaged layout" below for what happens if you don't write any of this yourself.)
+
+| Key | Type | Required | Description |
+|---|---|---|---|
+| `metric` | string | yes | Which value this block shows. One of: `cpu`, `ram`, `disk`, `load`, `cputemp`, `hot`, `swap`. Anything else raises a `ValueError` on startup — a typo'd metric name is a real config mistake, not something that should silently vanish from the grid. |
+| `enabled` | bool | no (defaults to `true`) | `false` hides this block entirely — it isn't rendered as a blank cell, the grid just has one fewer entry. |
+| `column` | int | yes | Which column this block belongs to. Not capped at 3 — use as many columns as your box is wide enough for. |
+| `row` | int | yes | This block's own **order within its column** — not a literal index shared across every column. Columns don't need equal block counts (the packaged default's column 1 has 3 blocks, columns 2 and 3 have 2 each); only the relative order within one column matters, so gaps or non-contiguous numbers are harmless. |
+| `warning` | number | no | At or above this value, the block's own text renders in `theme.warning` (yellow by default) instead of `theme.text`. Omit alongside `urgent` to never threshold-color this block at all (see "Metrics without thresholds" below). |
+| `urgent` | number | no | At or above this value, renders in `theme.urgent` (red by default) — wins over `warning` if a value clears both bars. |
+| `label` | string | no | Overrides the displayed label text (defaults to the metric name, uppercased — `"CPU"`, `"CPUTEMP"`, ...). |
+
+**Two enabled blocks can't share a `(column, row)` position** — `_build_sysmon_blocks()` raises on startup rather than letting one silently win. A *disabled* block can sit at an occupied position without conflict, since it never actually renders.
+
+**`warning`/`urgent` mean different units depending on the metric** — a plain percent for `cpu`/`ram`/`disk`, degrees Celsius for `cputemp`/`hot` — the block already knows its own metric's unit, so there's nothing extra to configure there. **RAM and DISK are colored by their real usage percent even though the displayed text is a used/available amount** (e.g. `"5.8/1.9 GiB"`), not a bare percent — `ram.percent`/`disk.percent` from the underlying poll, not something re-derived from the rounded display text.
+
+**Metrics without thresholds (`load`, `swap` in the packaged default):** a block with neither `warning` nor `urgent` set is never threshold-colored, always plain `theme.text` — this isn't a temporary gap, both have their own reasoning documented in [VISION.md](https://github.com/Lshika-linux/tuicc/blob/main/VISION.md)'s R6 section: `load`'s own "concerning" point depends on core count (a raw `2.0` means opposite things on a 2-core vs. 16-core machine) and isn't normalized yet; `swap` already has a documented false-positive risk (the kernel proactively swaps rarely-touched pages even with plenty of free RAM — a naive threshold would flag that normal housekeeping identically to real thrashing). You can still position and enable/disable these two like any other block, just without threshold coloring.
+
+**`hot`'s own THROTTLED flag rides along on `hot`'s own cell specifically**, wherever you put it (or not at all, if you disable/remove that block) — it's a CPU-thermal signal (`sysinfo.py`'s `core_throttle_count` delta between polls), not swap-related, despite an earlier version of this feature putting it on the `swap` block purely because that's where free row-space happened to be. In the packaged layout above, `hot` is the one cell with no fixed-width neighbor to its right (column 1's own 3rd row — the other two columns only have 2 entries), so a long `THROTTLED` marker can never get clipped there. **If you reposition `hot` into a row that does share width with another column, a long value (its own `describe_sensor()` label, or the `THROTTLED` suffix) can get clipped** — a consequence of your own layout choice, not something tuicc tries to work around for you.
+
+**Falls back to the packaged layout above when `[sysmon]` has no `[[block]]` entries at all** (a fresh install, or an existing `config.toml` predating this section) — same `.get()`-with-fallback reasoning `[audio]` above established for a section landing after initial release. **The moment you add even one `[[sysmon.block]]` entry, the packaged default stops applying entirely** — list every block you want visible, not just the ones you're changing, or the rest will simply disappear.
+
+**No per-window config.** The scrollable window list above the stats grid (CPU/RAM per window, CLOSE/KILL/NICE) has no config section of its own — it always shows every real window across every workspace, 3 visible at once (same fixed-slot-plus-scroll mechanic the media module's Now Playing/Output lists use), sorted by resource drain (most CPU-intensive first, RSS as a tiebreak). NICE only ever writes `0`-`19` (positive/"nicer" only) — lowering niceness needs `CAP_SYS_NICE`/root tuicc doesn't assume it has.
+
+**Not shown in the default layout preset unless you add `sysmon` to it** — like `control`/`quick_actions`/`clock`, the module exists and works but needs a `[[box]]` entry (see [Layout](#layout) above) to actually render.
+
+---
