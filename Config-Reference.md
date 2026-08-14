@@ -41,14 +41,16 @@ You don't have to hand-edit preset TOML at all — press `resize` (`F2` by defau
 - **Browsing** (right after `F2`): nothing's being edited yet — Tab/Shift+Tab/arrows just pick which module `resize` will act on next, same as normal navigation. `confirm` (`Enter`) on the active module drops into editing that one box.
 - **Editing** one box: arrow keys change its **size** (`w`/`h`) by default; press `move_toggle` (`m`) to switch to changing its **position** (`x`/`y`) instead, and again to switch back. `confirm` here commits the change (in memory only, nothing written to disk yet) and drops back to browsing — not out of the session — so you can edit as many other modules as you like before saving anything. `Escape` here reverts just this box to how it was when you entered editing on it (or removes it, if it's a box you just spawned with no "before" state) and also drops back to browsing.
 - `delete_box` (`Delete`) asks `y`/`n` before removing the current box from the layout entirely — works at either level.
-- `Escape` while **browsing** (not editing) ends the whole session and returns to normal navigation. So does `F3`/`F4` below, from either level.
-- `spawn_box` (`F6`), `save_layout` (`F3`), `cycle_preset` (`F4`), and `help` (`F1`, described below) all work from either level — pressing one while a box is being edited first commits that in-progress change (same as `confirm` would), then does its own thing.
+- `Escape` while **browsing** (not editing) ends the whole session and returns to normal navigation. So does `F3`/`F4`/`F5` below, from either level.
+- `spawn_box` (`F6`), `save_layout` (`F3`), `cycle_preset` (`F4`), `new_preset` (`F5`), and `help` (`F1`, described below) all work from either level — pressing one while a box is being edited first commits that in-progress change (same as `confirm` would), then does its own thing.
 
 `spawn_box` (`F6`) lists every module *not* currently placed in your layout (numbered), and adding one via a digit key spawns it centered on screen, dropped straight into editing so you can immediately position it.
 
-`save_layout` (`F3`) writes your entire in-memory layout back to the **active** preset file, overwriting it in place (`save_layout_to_preset()` in `config.py`) — no new preset number is minted. A separate `save_new_preset()` function still exists for seeding a fresh number, but `F3` doesn't call it. `F3` (like `F4` below) always ends the whole resize session, not just the current box's edit.
+`save_layout` (`F3`) writes your entire in-memory layout back to the **active** preset file, overwriting it in place (`save_layout_to_preset()` in `config.py`) — no new preset number is minted. `F3` (like `F4`/`F5` below) always ends the whole resize session, not just the current box's edit.
 
 `cycle_preset` (`F4`) switches through every preset number that actually exists (packaged or yours), live — each press changes what's on screen and updates `[layout] preset` in `config.toml` to match (`set_active_preset()`: it patches just that one line by hand, not a full rewrite, so the rest of your hand-edited `config.toml` — comments, formatting, everything — survives untouched).
+
+`new_preset` (`F5`) forks your current in-memory layout into a brand-new preset number instead of overwriting the active one (`save_new_preset()` in `config.py` — the function `save_layout`/`F3` above deliberately doesn't call), then switches to it — the way to start a fresh preset from a layout you like without hand-editing files.
 
 `help` (`F1`) isn't part of resize mode itself, but is worth knowing about here too — it opens an in-app reference covering all of this (plus your current keybinds and a live `[theme]` color editor) without needing this wiki open. See [Keybindings: Help menu](Keybindings#help-menu) for the full page-by-page rundown.
 
@@ -156,6 +158,7 @@ help = "F1"
 resize = "F2"
 save_layout = "F3"
 cycle_preset = "F4"
+new_preset = "F5"
 spawn_box = "F6"
 move_toggle = "m"
 delete_box = "Delete"
@@ -172,7 +175,7 @@ delete_box = "Delete"
 | `confirm_yes`, `confirm_no` | Answer a Y/N confirmation dialog. The on-screen hint always reflects whatever you bind here — rebind these and the dialog's text updates to match, no separate step needed. |
 | `insert` | Only used when `[navigation].vim_mode = true` — press this to start typing into the launcher, since ambient typing is disabled in vim mode. |
 | `help` | Opens the in-app help menu — keybinds/FAQ, a resize-mode reference, and a live `[theme]` color editor. See [Keybindings: Help menu](Keybindings#help-menu). |
-| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle` only does anything while resize mode is already active and editing a box; `delete_box` works at either resize-mode level; the rest also work from normal navigation. |
+| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `new_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle` only does anything while resize mode is already active and editing a box; `delete_box` works at either resize-mode level; the rest also work from normal navigation. |
 
 Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (the `vim_left`/`vim_right`/`vim_up`/`vim_down` keys above are ordinary single-character bindings, `"h"`/`"l"`/`"k"`/`"j"` by default — nothing special about them beyond that), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's and the help menu's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
 
