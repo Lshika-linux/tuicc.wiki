@@ -8,6 +8,7 @@ Here lives the documentation for [tuicc](https://github.com/Lshika-linux/tuicc) 
 
 
 - **[Getting Started](Getting-Started)** — If you just thought "this is cool, and I wanna try it, but I'm new to all of this / don't really understand what's going on.." Don't worry, I care and wanna help you to use tuicc <3, click on this page! (There's a one-command [Quick install](Getting-Started#quick-install) now too, if you just want it running.)
+- **[Your First Contribution](Your-First-Contribution)** — the other kind of "getting started": if you want to change tuicc's code (or config-driven behavior) for the first time, not just run it, this is where to go before [CONTRIBUTING.md](https://github.com/Lshika-linux/tuicc/blob/main/CONTRIBUTING.md)'s rules make sense. Walks through one small real change end to end.
 
 - **[Summoning tuicc](Summoning-Tuicc)** — the full per-WM reference for the toggle-key setup (sway, i3, Hyprland, niri), including the by-hand snippets and the reasoning behind each line — Getting Started has the short version.
 - **[Architecture](Architecture)** — how the core (provider layer, layout engine, input routing) fits together, the RenderContext pattern, `StatusWorker` (one background poll thread shared by connectivity, audio, media, and every `[[control.toggle]]`), tuicc's persistent-process lifecycle (dismiss vs. quit), and what my thought process was behind certain design decisions (floating window handling, why spatial navigation was tried and then removed).
