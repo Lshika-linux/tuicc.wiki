@@ -1,6 +1,6 @@
 # Writing a Module
 
-A module is a self-contained file under `src/tuicc/modules/` that owns two things: how it draws itself, and where its own focusable items are. The core (`main.py`, `render.py`) never knows a specific module exists beyond its name in a registry — this page explains the contract a module needs to follow, using the built-in modules (`sidebar`, `preview`, `launcher`, `connectivity`, `control`, `media`, `power_menu`, `sessions`, plus `quick_actions` and `clock`, both fully working but not placed in the default layout) as worked examples.
+A module is a self-contained file under `src/tuicc/modules/` that owns two things: how it draws itself, and where its own focusable items are. The core (`main.py`, `render.py`) never knows a specific module exists beyond its name in a registry — this page explains the contract a module needs to follow, using the built-in modules (`sidebar`, `preview`, `launcher`, `connectivity`, `control`, `media`, `power_menu`, `sessions`, `rwb`, `bars`, `sysmon`, plus `quick_actions`, fully working but not placed in the default layout) as worked examples.
 
 ## The contract: two functions
 
@@ -41,7 +41,7 @@ Take only what you need; ignore the rest. A module that doesn't care about `pend
 
 ## A minimal complete module
 
-Here's the smallest real module that does something — a simplified clock, showing only the current time, with no navigable items. (The real `clock.py` also reads `time_format`/`date_format` from config and shows a date line — this version is trimmed for teaching purposes; see `modules/clock.py` for the shipped one.)
+Here's the smallest real module that does something — a simplified clock, showing only the current time, with no navigable items. (There's no standalone `clock.py` in the shipped codebase anymore — it grew a date line, then weather, and got renamed to `rwb.py` ("real world box") along the way; this trimmed-down version is a teaching device, not a snapshot of a real file. See `modules/rwb.py` for the shipped one if you want the real thing, config keys and all.)
 
 ```python
 """Clock module: shows the current time. No navigable items."""
@@ -103,7 +103,7 @@ NAV_PROVIDERS = {
 }
 ```
 
-(the real `render.py` also has `sidebar_compact` and `sessions` in both registries — trimmed here to keep the example focused on what's actually changing.)
+(the real `render.py` also has `sidebar_compact`, `sessions`, `rwb`, `bars`, and `sysmon` in both registries — trimmed here to keep the example focused on what's actually changing. There's no real `"clock"` entry in either registry — see the note above the walkthrough started with.)
 
 Add it to a preset if you want it visible:
 
@@ -201,11 +201,46 @@ This solved a real problem, not just a taste preference: an earlier version of `
 
 Module-level state (`_expanded_slot`/`_expanded_bus_name`, a plain module-global, not something threaded through `RenderContext`) tracks which row is expanded; a `collapse()` function resets it and returns whatever was expanded, so the caller (`main.py`) can reselect that row's own id — without this, `nav_items()` stops reporting the just-selected sub-action's id the instant it collapses (Escape, or `active_module` moving elsewhere), which trips the stale-selection recovery into jumping to the sidebar instead of landing back on the row. `is_expanded()` lets `main.py` know whether Escape should collapse the module instead of dismissing tuicc, and whether Tab/Shift+Tab's module-wrap behavior needs to treat this module specially while it's mid-expansion. See `media.py`'s own module docstring for the full reasoning, including the dynamic-list wrinkle sessions.py's fixed 3 slots don't have (a player can appear/quit/reorder between polls — `_expanded_bus_name` tracks by stable D-Bus identity, not list position, and self-corrects if that player disappears while expanded).
 
+## Richer content in the preview panel
+
+Selecting one of your `NavItem`s can show more than plain text in `preview.py`'s own box. Three simple, generic fields on `NavItem` do most of what you'll want, and `preview.py` interprets all three itself — you don't register anything to use them:
+
+- `preview_text: list[tuple[str, int]] | None` — centered lines, `(text, color_pair)` pairs. The common case; most modules stop here.
+- `preview_footer: list[tuple[str, int]] | None` — a separate boxed-off strip at the bottom of the preview panel, for "how do I interact with this" hints (`connectivity.py`'s `[Enter] Connect  [S] Scan  [Esc] Back`, for example) — kept visually apart from `preview_text`'s own informational content on purpose.
+- `preview_urgent: bool` — colors the *whole* preview border urgent-red instead of the normal selected/active color, for "this needs attention" (`sysmon.py`'s diagnostics row, when it actually has real issues to report).
+
+If that's not enough — you want something that isn't just stacked centered lines, e.g. a bordered table — there's a fourth field, `preview_data: object | None`, that works differently: it's genuinely opaque to `preview.py`. Nothing there inspects its shape at all. Instead, you write your own render function and register it in `render.py`'s `PREVIEW_RENDERERS` dict, the same `{module_name: function}` shape as `MODULES`/`NAV_PROVIDERS`:
+
+```python
+# your_module.py
+def draw_preview(stdscr, box, preview_data, theme) -> int:
+    """Draws whatever preview_data holds into `box` (the remaining
+    content rect preview.py has left after any earlier stacked areas),
+    and returns how many rows of it were actually used, so preview.py
+    can keep stacking preview_text/preview_footer below you."""
+    x, y, w, h = box
+    ...
+    return rows_used
+```
+
+```python
+# render.py
+PREVIEW_RENDERERS = {
+    "your_module": your_module.draw_preview,
+}
+```
+
+`preview.py` finds your renderer via `navigation.module_of_item()` — the owning module, read straight off the selected `NavItem`'s own `"modulename:id"` prefix, not `ctx.active_module` (which is frame-state that isn't guaranteed to always match exactly which module produced the currently-selected item). You never edit `preview.py` itself to add this — same "one line in a registry, core never touches" shape as `MODULES`/`NAV_PROVIDERS`/`ACTION_HANDLERS`.
+
+`connectivity.py`'s WiFi "Device"/"Connection" diagnostic tables (frequency, live security, signal, IP address...) are the one real consumer of this today — `render_utils.draw_table_box()` does the actual drawing, called from `connectivity.draw_preview()`.
+
+**One real constraint worth internalizing before reaching for `preview_data`:** whatever you put here should be genuinely optional detail, not something needed to *use* your module. `preview` is a module like any other — nothing in the layout system stops a user from resizing it small or removing it from their preset entirely (see [Architecture](Architecture#a-modules-own-drawing-area-in-the-preview-panel) for the full reasoning) — so your own module's box has to stay fully operable and show everything functionally necessary on its own, with or without `preview` around at all.
+
 ## Drawing patterns worth reusing
 
 **Item boxes vs. flat lists.** `sidebar.py` draws each workspace slot inside its own small box, with a per-slot height computed dynamically (`2 + len(region.windows)` — more windows, taller slot) rather than a fixed constant. `power_menu.py` and `quick_actions.py`, by contrast, draw a plain one-row-per-item list with no per-item border at all (`row = y + 1 + i`) — simpler, and the right choice when items don't need visual separation from each other. Pick whichever matches what you're building; neither is more "correct."
 
-**Centered text.** `render_utils.py` has a shared `centered_x(box_x, box_w, text)` helper — used by `clock.py` to center the time/date — rather than every module reinventing its own centering math:
+**Centered text.** `render_utils.py` has a shared `centered_x(box_x, box_w, text)` helper — used by `rwb.py` to center the time/date — rather than every module reinventing its own centering math:
 
 ```python
 from tuicc.render_utils import centered_x

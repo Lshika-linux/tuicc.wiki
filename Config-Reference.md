@@ -162,6 +162,10 @@ new_preset = "F5"
 spawn_box = "F6"
 move_toggle = "m"
 delete_box = "Delete"
+scan = "s"
+wifi_forget = "d"
+wifi_connect_hidden = "n"
+wifi_power_toggle = "o"
 ```
 
 | Key | Description |
@@ -176,6 +180,7 @@ delete_box = "Delete"
 | `insert` | Only used when `[navigation].vim_mode = true` — press this to start typing into the launcher, since ambient typing is disabled in vim mode. |
 | `help` | Opens the in-app help menu — keybinds/FAQ, a resize-mode reference, and a live `[theme]` color editor. See [Keybindings: Help menu](Keybindings#help-menu). |
 | `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `new_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle` only does anything while resize mode is already active and editing a box; `delete_box` works at either resize-mode level; the rest also work from normal navigation. |
+| `scan`, `wifi_forget`, `wifi_connect_hidden`, `wifi_power_toggle` | Only meaningful while **browsing** WiFi/Bluetooth (Enter on the WiFi or Bluetooth header claims the whole box — see `connectivity.py`'s own "level-2 browsing" design). `scan` rescans/rediscovers (also works on Bluetooth, where it triggers discovery). The other three are WiFi-only: `wifi_forget` forgets the selected known network (asks Y/N first); `wifi_connect_hidden` types in and connects to a network that doesn't broadcast its SSID; `wifi_power_toggle` turns the WiFi radio itself on/off (a "Powering on…/off…" line shows in the preview panel while it's in flight, and the browsing hint narrows to just this key while the radio is off — nothing else can do anything with no radio). |
 
 Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (the `vim_left`/`vim_right`/`vim_up`/`vim_down` keys above are ordinary single-character bindings, `"h"`/`"l"`/`"k"`/`"j"` by default — nothing special about them beyond that), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's and the help menu's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
 
@@ -255,10 +260,12 @@ The module actually shown in the default layout — a vertical list, not capped 
 
 ---
 
-## `[clock]`
+## `[rwb]`
+
+RWB — "real world box" — is what used to be a standalone `clock` module before it grew a date line and (opt-in, see `[weather]` below) a compact weather readout. Placed in the default layout preset, bottom-left by default.
 
 ```toml
-[clock]
+[rwb]
 time_format = "%H:%M:%S"
 date_format = "%a %d.%m."
 ```
@@ -268,7 +275,33 @@ date_format = "%a %d.%m."
 | `time_format` | string | `strftime`-style format string for the time. |
 | `date_format` | string | `strftime`-style format string for the date. |
 
-**Not shown in the default layout preset** — the `clock` module exists and works, but isn't placed anywhere by the current preset.
+The box itself stays deliberately compact — one extra line for weather, not a multi-line dump — with the full detail (today/tomorrow, wherever `[weather]` gets you) shown in the preview panel instead, when this box is selected.
+
+---
+
+## `[weather]`
+
+Opt-in — the whole section is commented out by default, same pattern as `[[control.toggle]]`'s shipped examples below. tuicc never picks a location source for you: exactly one of the three below must resolve once you uncomment this, or tuicc fails loudly at startup instead of silently guessing. See `CLAUDE/NOTES/design-decisions.md#weather-location-sources` in the main repo for the full reasoning.
+
+```toml
+[weather]
+# lat = 50.0755
+# lon = 14.4378
+# name = "Praha"
+# code = "PRG"
+# geoclue = false
+# ip_approx = false
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `lat`, `lon` | float | Most explicit location source — plain coordinates. |
+| `geoclue` | bool | Ask GeoClue2 (D-Bus, WiFi-based precise positioning — the same mechanism Windows/macOS use) for your location. Needs `geoclue2` installed and configured on your system — see `CLAUDE/NOTES/known-limitations.md` in the main repo. |
+| `ip_approx` | bool | Rough location via your public IP address (`ip-api.com` — free, no key needed). Can be off by a city or more, especially on mobile/VPN/corporate networks. |
+| `name` | string | Optional — overrides whatever display name the resolved source picks. |
+| `code` | string | Optional — a short badge shown inline in the compact box line (e.g. `"PRG ☀️ 18°C"`). Purely cosmetic, not a real IATA/airport code lookup — tuicc doesn't derive or verify one, it just prints whatever you put here. |
+
+Exactly one of `lat`+`lon`, `geoclue = true`, or `ip_approx = true` must be set — never a silent auto-pick between them if you happen to set more than one, or none at all once the section itself is uncommented.
 
 ---
 
@@ -402,7 +435,7 @@ Each `[[control.toggle.state]]` block:
 
 **No-silent-failure applies to your own commands too.** If a state's `command` fails fast (exits within a short window — not a genuine long-runner like `sleep infinity` for an idle-inhibit toggle), the real captured error (stdout+stderr) shows in the UI instead of the toggle just silently staying in its old state with no explanation — see [Architecture: StatusWorker](Architecture#statusworker-one-background-poll-thread-for-everything-that-isnt-the-wm) for the general mechanism (`get_action_error`), found live specifically while building this module (a misconfigured `gammastep` command with no visible feedback at all was the original motivating case).
 
-`config.toml`'s packaged default ships six commented-out examples (Airplane Mode, Night Light, Mic Mute, Idle Inhibit, Do Not Disturb, Performance Mode) — broadly-applicable picks, not a "recommended defaults" list; several assume tools (mako, gammastep, `powerprofilesctl`) you may not have. Uncomment what applies to you, adapt the rest to your own tools. **Not shown in the default layout preset unless you add `control` to it** — like `quick_actions`/`clock`, the module exists and works but needs a `[[box]]` entry (see [Layout](#layout) above) to actually render.
+`config.toml`'s packaged default ships six commented-out examples (Airplane Mode, Night Light, Mic Mute, Idle Inhibit, Do Not Disturb, Performance Mode) — broadly-applicable picks, not a "recommended defaults" list; several assume tools (mako, gammastep, `powerprofilesctl`) you may not have. Uncomment what applies to you, adapt the rest to your own tools. `control` itself is placed in the default layout preset already — every uncommented toggle just shows up in it, no `[[box]]` entry needed unless you're building your own preset from scratch (see [Layout](#layout) above).
 
 ---
 
@@ -494,6 +527,6 @@ row = 2
 
 **The per-window list itself has no per-row config** beyond `[sysmon] visible_slots` above — it always shows every real window across every workspace, sorted by resource drain (most CPU-intensive first, RSS as a tiebreak), not user-reorderable. NICE only ever writes `0`-`19` (positive/"nicer" only) — lowering niceness needs `CAP_SYS_NICE`/root tuicc doesn't assume it has.
 
-**Not shown in the default layout preset unless you add `sysmon` to it** — like `control`/`quick_actions`/`clock`, the module exists and works but needs a `[[box]]` entry (see [Layout](#layout) above) to actually render.
+`sysmon` itself is placed in the default layout preset already — no `[[box]]` entry needed unless you're building your own preset from scratch (see [Layout](#layout) above). `quick_actions` is the one built-in module that genuinely isn't placed by default — see that section above.
 
 ---
