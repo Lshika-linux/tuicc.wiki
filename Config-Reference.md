@@ -121,11 +121,13 @@ Note: a *named* color and its *hex/RGB equivalent* don't necessarily resolve to 
 
 You don't have to hand-edit this section either — the [Help menu](Keybindings#help-menu)'s Colors page (`help`, `F1`, then `3`) edits and previews all 8 roles live from inside tuicc, and writes the result back here for you. It only accepts a named color, `#hex`, or `"inherit"` through that UI though — an `[R, G, B]` list still needs hand-editing.
 
+That same page can also apply a whole theme at once instead of editing role-by-role: `F4` cycles through 9 built-in named schemes (Dracula, Nord, Solarized Dark, Gruvbox, One Dark, Rose Pine, Catppuccin Mocha, Tokyo Night, plus tuicc's own Default) and any presets you've saved yourself, `F5` saves your current 8 values as a new one under `~/.config/tuicc/theme_presets/<N>.toml`. See [Keybindings: Help menu](Keybindings#help-menu) for the full behavior, including `cycle_theme_preset` (`F7`), a standalone key that cycles the same list from anywhere, not just this page.
+
 ### Roles
 
 | Role | Used for |
 |---|---|
-| `background` | Overall background. Almost always `"inherit"`. |
+| `background` | Overall background — genuinely paints the whole screen (`stdscr.bkgd()`, plus every other role's own curses pair carries this same color on its background component so text blends in rather than showing a mismatched box around itself). `"inherit"` (curses's default, `-1`) leaves your terminal's own background alone, which is what tuicc's own Default scheme uses; every other built-in scheme sets a real, deliberately darkened hex value instead (see `theme_presets.py`'s own module docstring for why darkened rather than desaturated). |
 | `border` | Default box outline color for modules and items. |
 | `border_selected` | Outline color for the currently *active module* (the one Shift+Tab last landed on) — see [Keybindings](Keybindings). |
 | `text` | Default, unselected text. |
@@ -160,12 +162,15 @@ save_layout = "F3"
 cycle_preset = "F4"
 new_preset = "F5"
 spawn_box = "F6"
+cycle_theme_preset = "F7"
 move_toggle = "m"
 delete_box = "Delete"
 scan = "s"
-wifi_forget = "d"
-wifi_connect_hidden = "n"
-wifi_power_toggle = "o"
+wifi_forget = "f"
+wifi_connect_hidden = "h"
+wifi_power_toggle = "p"
+bt_power_toggle = "p"
+bt_pairable_toggle = "a"
 ```
 
 | Key | Description |
@@ -178,9 +183,10 @@ wifi_power_toggle = "o"
 | `confirm` | Activate the selected item — switch workspace, focus a window, connect/disconnect wifi or bluetooth, launch an app, or run a power-menu/quick action (prompting first if the action has `confirm = true`). Dismisses tuicc afterward (hides it, doesn't end the process) except for the launcher and connectivity, which stay open. |
 | `confirm_yes`, `confirm_no` | Answer a Y/N confirmation dialog. The on-screen hint always reflects whatever you bind here — rebind these and the dialog's text updates to match, no separate step needed. |
 | `insert` | Only used when `[navigation].vim_mode = true` — press this to start typing into the launcher, since ambient typing is disabled in vim mode. |
-| `help` | Opens the in-app help menu — keybinds/FAQ, a resize-mode reference, and a live `[theme]` color editor. See [Keybindings: Help menu](Keybindings#help-menu). |
-| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `new_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `move_toggle` only does anything while resize mode is already active and editing a box; `delete_box` works at either resize-mode level; the rest also work from normal navigation. |
-| `scan`, `wifi_forget`, `wifi_connect_hidden`, `wifi_power_toggle` | Only meaningful while **browsing** WiFi/Bluetooth (Enter on the WiFi or Bluetooth header claims the whole box — see `connectivity.py`'s own "level-2 browsing" design). `scan` rescans/rediscovers (also works on Bluetooth, where it triggers discovery). The other three are WiFi-only: `wifi_forget` forgets the selected known network (asks Y/N first); `wifi_connect_hidden` types in and connects to a network that doesn't broadcast its SSID; `wifi_power_toggle` turns the WiFi radio itself on/off (a "Powering on…/off…" line shows in the preview panel while it's in flight, and the browsing hint narrows to just this key while the radio is off — nothing else can do anything with no radio). |
+| `help` | Opens the in-app help menu — keybinds/FAQ, a resize-mode reference, and a live `[theme]` color editor/preset cycler. See [Keybindings: Help menu](Keybindings#help-menu). |
+| `spawn_box`, `resize`, `save_layout`, `cycle_preset`, `new_preset`, `move_toggle`, `delete_box` | Interactive layout editing (resize mode) — see [Config Reference: Editing a layout from inside tuicc](#editing-a-layout-from-inside-tuicc-resize-mode) above and [Keybindings](Keybindings#resize-mode) for the full behavior. `cycle_preset`/`new_preset` also do double duty on the Colors page (see [`[theme]`](#theme) above). `move_toggle` only does anything while resize mode is already active and editing a box; `delete_box` works at either resize-mode level; the rest also work from normal navigation. |
+| `cycle_theme_preset` | Cycles through every built-in + user-saved theme preset, from anywhere — not gated to the Colors page or a resize session. See [`[theme]`](#theme) above and [Keybindings: Help menu](Keybindings#help-menu). |
+| `scan`, `wifi_forget`, `wifi_connect_hidden`, `wifi_power_toggle`, `bt_power_toggle`, `bt_pairable_toggle` | Only meaningful while **browsing** WiFi/Bluetooth (Enter on the WiFi or Bluetooth header claims the whole box — see `connectivity.py`'s own "level-2 browsing" design). `scan` rescans/rediscovers on whichever section you're browsing (WiFi or Bluetooth). `wifi_forget`/`wifi_connect_hidden`/`wifi_power_toggle` are WiFi-only: `wifi_forget` forgets the selected known network (asks Y/N first); `wifi_connect_hidden` types in and connects to a network that doesn't broadcast its SSID; `wifi_power_toggle` turns the WiFi radio itself on/off. `bt_power_toggle`/`bt_pairable_toggle` are Bluetooth's own equivalents — adapter power and whether it accepts new pairing requests. `wifi_power_toggle` and `bt_power_toggle` deliberately share the same key (`p`) — the Connectivity box's own header legend (`[P]WR`/`[S]CAN`/`P[A]IRABLE`) needs one shared letter to read correctly for both sections at a glance. A "Powering on…/off…" line shows in the preview panel while a power toggle is in flight, and the browsing hint narrows to just that key while the radio is off. |
 
 Accepted values: named specials (`Left`, `Right`, `Up`, `Down`, `Tab`, `Shift+Tab`, `Enter`, `Escape`, `Space`, `Delete`, `F1`–`F12`), any single character (the `vim_left`/`vim_right`/`vim_up`/`vim_down` keys above are ordinary single-character bindings, `"h"`/`"l"`/`"k"`/`"j"` by default — nothing special about them beyond that), or `Ctrl+<letter>` (e.g. `"Ctrl+L"`). Uppercase letters work as an implicit Shift — curses reports `"A"` and `"a"` as different key codes on their own. `Ctrl+<letter>` combos work reliably (a plain ASCII control code); general `Shift+<key>` combos other than `Shift+Tab` aren't attempted, since curses can't report them reliably across terminals. F-keys are their own separate namespace — deliberately used for resize mode's and the help menu's entry points instead of `Ctrl+<letter>` (already spoken for by power-menu-style global shortcuts) or a bare character (already spoken for by the launcher's "start typing from anywhere" fallback).
 
