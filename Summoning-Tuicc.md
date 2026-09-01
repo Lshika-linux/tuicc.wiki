@@ -31,6 +31,8 @@ if you're curious why that matters).
 
 ## sway (and `scroll`) — scratchpad, single-keybind toggle
 
+`scroll` is a sway fork and speaks the same `for_window`/scratchpad WM-config syntax, so the summon/toggle setup below works unchanged there too. That's as far as scroll support goes today, though: tuicc has no dedicated `scroll` provider yet ([issue #1](https://github.com/Lshika-linux/tuicc/issues/1), open, help wanted), so once it's open, the sidebar/preview won't correctly reflect scroll's actual (non-workspace-bounded) layout — see the README's roadmap.
+
 [`contrib/sway/tuicc_toggle.py`](https://github.com/Lshika-linux/tuicc/blob/main/contrib/sway/tuicc_toggle.py)
 picks the right action based on tuicc's current state — launches it if
 it isn't running, dismisses it if it's focused, brings it to focus

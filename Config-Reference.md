@@ -21,7 +21,7 @@ preset = 1
 
 ### Preset box fields
 
-A preset is a list of `[[box]]` entries, each needing a `name` plus `x`, `y`, `w`, `h` — all four required, all plain ratios (0.0–1.0) of the terminal's width (`x`, `w`) or height (`y`, `h`):
+A preset is a list of `[[box]]` entries, each needing a `name` plus `x`/`y`, then — independently per axis — either a ratio or a fixed size:
 
 ```toml
 [[box]]
@@ -32,7 +32,18 @@ w = 0.26
 h = 0.6
 ```
 
-Boxes are **completely independent** — there's no `right_of`/`below`/`above`/`bottom`/`cols`/`rows`/`fill_to` system anymore (an earlier version of tuicc had one; it was removed once interactive resize mode made "fix it when you see it" cheap enough that the auto-coordination it existed for stopped earning its cost — see [Architecture](Architecture) for the full reasoning). Changing one box's position or size never moves or resizes another. If a box looks wrong on a terminal size very different from the one you set it up on, that's expected, not a bug — fix it with resize mode (below) rather than hand-computing ratios.
+| Key | Type | Description |
+|---|---|---|
+| `x`, `y` | float (0.0-1.0) | Top-left corner. Always a ratio of terminal width/height. Both required. |
+| `w` | float (0.0-1.0) | Width as a ratio of terminal width — scales with the terminal. Exactly one of `w`/`fw` required. |
+| `fw` | integer | Width as a fixed column count — never scales with the terminal. Exactly one of `w`/`fw` required. |
+| `h` | float (0.0-1.0) | Height as a ratio of terminal height — scales with the terminal. Exactly one of `h`/`fh` required. |
+| `fh` | integer | Height as a fixed row count — never scales with the terminal. Exactly one of `h`/`fh` required. |
+| `fh_auto` | bool | Only valid alongside `fh`. If `true`, `fh` is recomputed from that module's own real content (e.g. how many `[[control.toggle]]` entries are enabled) every time the layout loads, instead of staying a fixed number — until you resize that box's height yourself in resize mode, at which point it freezes as a plain manual `fh`, same as a box that was never `fh_auto` at all. Only `control`/`connectivity`/`media`/`sessions`/`rwb` support it. |
+
+`config.py` raises loudly at load time if a box gives both or neither of `w`/`fw` (or, independently, both or neither of `h`/`fh`). Reach for `fw`/`fh` when a module's content needs a specific column/row count to look right — control's toggle list, connectivity/media/sysmon's tables, sessions/power_menu/launcher/rwb's own compact strips — and `w`/`h` for a fully elastic box like sidebar/preview that should grow and shrink with the terminal.
+
+Boxes are **independent** in the sense that matters — a box's own configured `x`/`y`/`w`/`h`/`fw`/`fh` never depends on, or gets changed by, another box; there's no `right_of`/`below`/`above`/`bottom`/`cols`/`rows`/`fill_to` system anymore (an earlier version of tuicc had one; it was removed once interactive resize mode made "fix it when you see it" cheap enough that the auto-coordination it existed for stopped earning its cost — see [Architecture](Architecture) for the full reasoning). What can still shift at render time, in three narrow cases: a fixed (`fh`/`fw`) box holds its own edge against the terminal instead of getting clipped; a ratio box shrinks just enough to stop intruding into a fixed neighbor on a small terminal (down to not drawn at all, if fully squeezed out); and two fixed boxes stacked directly against each other chain flush rather than both claiming the same edge. None of this is something you configure — it only affects what actually renders on a terminal size different from the one a box was set up on; fix it with resize mode (below) rather than hand-computing ratios.
 
 ### Editing a layout from inside tuicc (resize mode)
 
@@ -77,6 +88,8 @@ vim_mode = false
 [wm]
 provider = "sway"
 total_workspaces = 10
+workspace_mode = "autodetect"
+# workspace_names = ["1", "2", "chat"]  # only read when workspace_mode = "manual"
 self_app_id = ""
 return_to_origin = false
 fullscreen_only = true
@@ -85,7 +98,9 @@ fullscreen_only = true
 | Key | Type | Description |
 |---|---|---|
 | `provider` | string | Which WM provider to use. Built in: `sway`, `i3`. See [Writing a WM Provider](Writing-a-WM-Provider) to add your own — once registered in `providers/registry.py`, its name becomes valid here. |
-| `total_workspaces` | integer | How many workspace slots the sidebar always shows, regardless of how many are actually in use. Empty slots render thin; occupied ones grow to list every window. |
+| `total_workspaces` | integer | **Fallback only** (GitHub issue #9) — the sidebar's primary source is your real workspace names/numbers, read straight from your sway/i3 config (`bindsym`/`for_window`/`assign`, see `workspace_mode` below). `total_workspaces` only kicks in as a last resort, generating plain "1".."N" slots, when that reading comes up empty (an unparseable config, or none at all). Whatever the source, any workspace that actually exists right now is always shown too, even if it's missing from it. |
+| `workspace_mode` | `"autodetect"` \| `"manual"` | `"autodetect"` (default) parses your sway/i3 config's own text for workspace identity — covers almost everyone, including non-numeric names like `"chat"`. Switch to `"manual"` only if your setup actually defeats that (workspaces bound via a script at runtime instead of a static `bindsym` line, or no static declaration anywhere at all) — then `workspace_names` becomes required. Any other value fails to load loudly (`ValueError`), not a silent fallback. |
+| `workspace_names` | list of strings | Only read when `workspace_mode = "manual"` — the exact, explicit list of slots to show, in order. Required (and must be non-empty) in that mode; ignored entirely under `"autodetect"`. |
 | `self_app_id` | string | Empty by default. If set (e.g. `"tuicc_scratch"`, matching how you launch tuicc — see [Summoning tuicc](Summoning-Tuicc)), sway/i3 mark and dismiss tuicc's own window by WM criteria instead of "whatever's currently focused" — removes a focus-timing race on the fallback path (empty string). |
 | `return_to_origin` | bool | Off by default. If `true`, pressing top-level `Escape` also focuses back to whatever window/region had focus right before tuicc's own window was last focused — on top of the normal dismiss. |
 | `fullscreen_only` | bool | Packaged default `true` (a config missing this key entirely falls back to `false` instead — deliberate, so upgrading an existing config doesn't silently change its behavior; only a fresh install gets `true`). When `true`, tuicc re-asserts fullscreen on itself right after a launcher spawn or session restore resolves — sway/i3 both drop a container back to plain floating the instant *any* new window is mapped anywhere in your session, even briefly on tuicc's own workspace before tuicc gets a chance to move it elsewhere (see [Architecture](Architecture) for the underlying mechanism). Only meaningful if your WM config's `for_window` rule (or the toggle scripts in `contrib/`, which read this same value at runtime) actually uses `fullscreen enable` in the first place — set this `false` and drop `fullscreen enable` from your `for_window` rule if you'd rather run tuicc as a plain floating window. |
@@ -287,12 +302,13 @@ The box itself stays deliberately compact — one extra line for weather, not a 
 
 ## `[weather]`
 
-Opt-in — the whole section is commented out by default, same pattern as `[[control.toggle]]`'s shipped examples below. tuicc never picks a location source for you: exactly one of the three below must resolve once you uncomment this, or tuicc fails loudly at startup instead of silently guessing. See `CLAUDE/NOTES/design-decisions.md#weather-location-sources` in the main repo for the full reasoning.
+Opt-in — the whole section is commented out by default, same pattern as `[[control.toggle]]`'s shipped examples below. tuicc never picks a location source for you: exactly one of the four below must resolve once you uncomment this, or tuicc fails loudly at startup instead of silently guessing. See `CLAUDE/NOTES/design-decisions.md#weather-location-sources` in the main repo for the full reasoning.
 
 ```toml
 [weather]
 # lat = 50.0755
 # lon = 14.4378
+# location_file = "~/dotfiles/tuicc-location.toml"  # instead of lat/lon above
 # name = "Praha"
 # code = "PRG"
 # geoclue = false
@@ -301,13 +317,14 @@ Opt-in — the whole section is commented out by default, same pattern as `[[con
 
 | Key | Type | Description |
 |---|---|---|
-| `lat`, `lon` | float | Most explicit location source — plain coordinates. |
+| `lat`, `lon` | float | Most explicit location source — plain coordinates, set directly in `config.toml`. |
+| `location_file` | string | A path (`~` expanded) to a separate file holding just `lat`/`lon` — flat TOML, no `[weather]` header of its own. Same "direct coordinates" source as `lat`/`lon` above, just kept out of `config.toml` — for anyone who commits their config to a public dotfiles repo and doesn't want their coordinates in it. Mutually exclusive with setting `lat`/`lon` directly (GitHub issue #10). |
 | `geoclue` | bool | Ask GeoClue2 (D-Bus, WiFi-based precise positioning — the same mechanism Windows/macOS use) for your location. Needs `geoclue2` installed and configured on your system — see `CLAUDE/NOTES/known-limitations.md` in the main repo. |
 | `ip_approx` | bool | Rough location via your public IP address (`ip-api.com` — free, no key needed). Can be off by a city or more, especially on mobile/VPN/corporate networks. |
 | `name` | string | Optional — overrides whatever display name the resolved source picks. |
 | `code` | string | Optional — a short badge shown inline in the compact box line (e.g. `"PRG ☀️ 18°C"`). Purely cosmetic, not a real IATA/airport code lookup — tuicc doesn't derive or verify one, it just prints whatever you put here. |
 
-Exactly one of `lat`+`lon`, `geoclue = true`, or `ip_approx = true` must be set — never a silent auto-pick between them if you happen to set more than one, or none at all once the section itself is uncommented.
+Exactly one of `lat`+`lon`, `location_file`, `geoclue = true`, or `ip_approx = true` must be set — never a silent auto-pick between them if you happen to set more than one, or none at all once the section itself is uncommented.
 
 ---
 
@@ -342,10 +359,23 @@ bluetooth_backend = "bluez"
 
 | Key | Type | Description |
 |---|---|---|
-| `wifi_backend` | string | Which wifi backend to use. Built in: `iwd`. |
-| `bluetooth_backend` | string | Which bluetooth backend to use. Built in: `bluez`. |
+| `wifi_backend` | string | Which wifi backend to use. Built in: `iwd`, `networkmanager`. `install.sh` detects which one is actually running (NetworkManager wins even when `iwd.service` is also active, since NetworkManager commonly uses iwd as its own backend internally — see `install.sh`'s own `detect_wifi_backend` for the reasoning) and sets this for you. |
+| `bluetooth_backend` | string | Which bluetooth backend to use. Built in: `bluez` — no alternative exists for this one. |
 
-`iwd` is talked to directly over D-Bus (not by parsing `iwctl`'s text output — its signal-strength display uses ANSI color to encode strength, not something safely text-parseable). `bluez` is driven via `bluetoothctl` CLI text, which doesn't have that problem. Connection requests run on a background thread (`StatusWorker`, see [Architecture](Architecture#statusworker-one-background-poll-thread-for-everything-that-isnt-the-wm)) — the render loop only ever reads cached state, never blocks waiting for a connect/disconnect to finish.
+Both wifi backends (and bluez) are talked to directly over D-Bus — `iwd` and `bluez` were always D-Bus-native (not by parsing `iwctl`/`bluetoothctl`'s own text output — `iwctl`'s signal-strength display uses ANSI color to encode strength, not something safely text-parseable; `bluez` was originally driven via `bluetoothctl` CLI text, migrated off it onto `org.bluez` directly for the D-Bus agent work, GitHub issue #4/VISION.md's R4). Each wifi backend also registers its own D-Bus agent (`iwd_agent.py`/`networkmanager_agent.py`) for passphrase prompts, and `bluez_agent.py` for pairing confirmation — see [Architecture](Architecture) for how those hand off to the render loop. Connection requests run on a background thread (`StatusWorker`, see [Architecture](Architecture#statusworker-one-background-poll-thread-for-everything-that-isnt-the-wm)) — the render loop only ever reads cached state, never blocks waiting for a connect/disconnect to finish.
+
+---
+
+## `[connectivity]`
+
+```toml
+[connectivity]
+visible_slots = 3
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `visible_slots` | int | How many rows the WiFi section and the Bluetooth section *each* show at once before scrolling kicks in — one shared value for both, since they live in the same box. Same fixed-slot-plus-scroll mechanic `[media]`'s and `[sysmon]`'s own `visible_slots` use for their own lists (see those sections above/below). Defaults to `3` when this key (or the whole `[connectivity]` table) is absent. |
 
 ---
 
@@ -534,5 +564,20 @@ row = 2
 **The per-window list itself has no per-row config** beyond `[sysmon] visible_slots` above — it always shows every real window across every workspace, sorted by resource drain (most CPU-intensive first, RSS as a tiebreak), not user-reorderable. NICE only ever writes `0`-`19` (positive/"nicer" only) — lowering niceness needs `CAP_SYS_NICE`/root tuicc doesn't assume it has.
 
 `sysmon` itself is placed in the default layout preset already — no `[[box]]` entry needed unless you're building your own preset from scratch (see [Layout](#layout) above). `quick_actions` is the one built-in module that genuinely isn't placed by default — see that section above.
+
+---
+
+## `[sessions]`
+
+```toml
+[sessions]
+name_1 = "Slot 1"
+name_2 = "Slot 2"
+name_3 = "Slot 3"
+```
+
+| Key | Type | Description |
+|---|---|---|
+| `name_1`, `name_2`, `name_3` | string | Display name for each of the sessions module's 3 save/load/delete slots — purely cosmetic, doesn't affect which file a slot actually reads/writes (`~/.config/tuicc/sessions/<N>.toml`). An empty value falls back to `"Slot <N>"`. Editable from inside tuicc too (the `NAME` action on a slot) — doing it that way writes back here for you, same live-editable pattern `[theme]`'s Colors page uses. |
 
 ---

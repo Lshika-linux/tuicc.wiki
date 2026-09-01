@@ -52,7 +52,7 @@ You just exercised the whole config-driven toggle system without writing a line 
 
 Pick something on your own machine with a real on/off (or multi-state) shell command — a VPN, a mute toggle, whatever you actually use. Write your own `[[control.toggle]]` block from scratch, following the same shape. Test it the same way: restart tuicc, try it, confirm it does what you expect (and fails loudly if it doesn't).
 
-This part doesn't need to become a real PR — packaged examples are curated deliberately (see VISION.md's own reasoning for why only six ship, and why a "Dark Mode" example was tried and rejected as unreliable across GTK/Qt). Treat this as a practice rep for the pattern, not an attempt to add a seventh default.
+This part doesn't need to become a real PR — packaged examples are curated deliberately (see VISION.md's own reasoning for why the shipped set stays deliberately small, and why a "Dark Mode" example was tried and rejected as unreliable across GTK/Qt). Treat this as a practice rep for the pattern, not an attempt to add another default.
 
 ## What a real first PR looks like
 

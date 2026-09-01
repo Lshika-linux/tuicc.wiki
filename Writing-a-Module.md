@@ -32,6 +32,7 @@ That's the entire interface. No base class, no required inheritance — `render.
 | `ctx.search_query` | Current launcher search text |
 | `ctx.search_selected_index` | Which launcher result is highlighted |
 | `ctx.wifi_networks` / `ctx.bluetooth_devices` | Cached connectivity state, refreshed from a background thread |
+| `ctx.wifi_error` / `ctx.bluetooth_error` | The matching last-error string for each (`StatusWorker`'s own poll error, or the D-Bus agent's own error if that's what actually failed), or `None` — see `connectivity.py`'s own `_section_rows()` for telling "no error" apart from "couldn't check" |
 | `ctx.status` | The shared `StatusWorker` itself (`status_worker.py`) — one background poll thread every domain registers against: wifi/bluetooth (`connectivity.py`), audio sinks + MPRIS players (`media.py`), and one domain per `[[control.toggle]]` entry (`control.py`). `ctx.status.get(domain_name)` reads the cached snapshot (`None` means "last poll errored or hasn't run yet," not "genuinely empty" — see `get_error(domain_name)` alongside it), `ctx.status.request_action(domain_name, action_name, arg)` queues a write, `ctx.status.is_pending(domain_name, key)` tells you whether that write is still in flight (for a blink/pending visual state). If your module needs its own polled/actionable thing, register a new `Domain` in `main.py` against this same worker rather than rolling your own background thread. |
 | `ctx.cava` | `None` unless the media module specifically wired one up — the one field here that ISN'T unconditionally populated, since it's a `CavaReader` (`media/cava.py`) media.py alone needs, not a general-purpose worker every module could plausibly want. See that module's own docstring if you're building something with a similar "continuous stream, not a periodic poll" shape. |
 
@@ -174,13 +175,13 @@ ACTION_HANDLERS[your_module.TARGET_KIND] = your_module.handle   # add this line
 
 `handle()` returns a `(should_dismiss, pending)` tuple: `should_dismiss=True` means tuicc dismisses itself right after (like switching workspace or running a command) — via `Provider.dismiss_self()`, hiding tuicc through the WM without ending the process; the only real quit is `Ctrl+C`. `pending`, if not `None`, becomes the new `ctx.pending_confirm` (the `RenderContext` one, this time), with its own `dismiss_after_confirm` key carrying the same True/False meaning forward until the y/n answer actually comes in — see `power_menu.py` for how that's used to show a confirmation prompt instead of dismissing immediately. `main.py` itself never branches on `target_kind` — it just looks up `ACTION_HANDLERS.get(item.target_kind)` and calls whatever it finds.
 
-**A module isn't limited to one `target_kind`.** `connectivity.py` reports two — `wifi_network` and `bluetooth_device` — and registers both handlers at once via its own dict, merged in the same way:
+**A module isn't limited to one `target_kind`.** `connectivity.py` reports two — `wifi_browse` and `bluetooth_browse`, one per section header — and registers both handlers at once via its own dict, merged in the same way:
 
 ```python
 # connectivity.py
 HANDLERS = {
-    "wifi_network": handle_wifi,
-    "bluetooth_device": handle_bluetooth,
+    "wifi_browse": handle_wifi_header,
+    "bluetooth_browse": handle_bt_header,
 }
 ```
 
@@ -188,6 +189,8 @@ HANDLERS = {
 # render.py
 ACTION_HANDLERS.update(connectivity.HANDLERS)
 ```
+
+Confirming one of these doesn't connect to anything by itself — it enters *level-2 browsing* for that section (see "Two-level modules" below for the general shape), a real `mode_stack` claim rather than a one-shot dispatch: `main.py` notices the browsing flag connectivity.py just set and pushes its own `"connectivity_browsing"` tier, which then owns every key (scan, forget, radio power, and confirming an actual network/device) directly, in `main.py`'s own `handle_connectivity_browsing()`, until Escape backs out. `ACTION_HANDLERS`/`target_kind` is the right tool for a module whose items each resolve in one keypress; a module that needs sustained multi-key interaction on top of a selection — connectivity's own browsing, or a passphrase/pairing prompt — claims `mode_stack` instead, the same mechanism [Keybindings](Keybindings) covers for the built-in modes.
 
 Use one `TARGET_KIND` constant for a module with a single kind of action (`control.py`, `power_menu.py`, `quick_actions.py`), or a `HANDLERS` dict for a module whose items need genuinely different behavior depending on which kind of item was selected (`connectivity.py`'s two kinds above; `media.py` has three — `media_row`, `media_transport`, `media_output` — and `sessions.py` has its own too) — all established, valid patterns.
 
@@ -238,7 +241,7 @@ PREVIEW_RENDERERS = {
 
 ## Drawing patterns worth reusing
 
-**Item boxes vs. flat lists.** `sidebar.py` draws each workspace slot inside its own small box, with a per-slot height computed dynamically (`2 + len(region.windows)` — more windows, taller slot) rather than a fixed constant. `power_menu.py` and `quick_actions.py`, by contrast, draw a plain one-row-per-item list with no per-item border at all (`row = y + 1 + i`) — simpler, and the right choice when items don't need visual separation from each other. Pick whichever matches what you're building; neither is more "correct."
+**Item boxes vs. flat lists.** `sidebar.py` draws each workspace slot inside its own small box, with a per-slot height computed dynamically from its actual row count (`_grouped_window_rows()` — one row per window, except exact duplicates like several identical bare shells collapse into a single `×N` row) plus a fixed frame, rather than a constant. `power_menu.py` and `quick_actions.py`, by contrast, draw a plain one-row-per-item list with no per-item border at all (`row = y + 1 + i`) — simpler, and the right choice when items don't need visual separation from each other. Pick whichever matches what you're building; neither is more "correct."
 
 **Centered text.** `render_utils.py` has a shared `centered_x(box_x, box_w, text)` helper — used by `rwb.py` to center the time/date — rather than every module reinventing its own centering math:
 

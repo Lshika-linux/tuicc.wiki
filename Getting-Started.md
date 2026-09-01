@@ -182,7 +182,7 @@ Change `"cyan"` to any of: `black`, `red`, `green`, `yellow`, `blue`, `magenta`,
 
 If you want a color that isn't in that list, you can also use a color code like `"#7dd3fc"` — if you don't know what that means, a quick web search for "hex color picker" will get you one to copy.
 
-Don't want to pick colors one at a time? Open the Colors page (**F1**, then **3**) and press **F4** — it cycles through 9 ready-made schemes (Dracula, Nord, Solarized Dark, Gruvbox, One Dark, Rose Pine, Catppuccin Mocha, Tokyo Night, and tuicc's own default), applying all 8 colors at once. Keep pressing F4 until one looks right, then still use Enter on any individual row afterward if you want to tweak just one color from there.
+Don't want to pick colors one at a time? Open the Colors page (**F1**, then **3**) and press **F4** — it cycles through 10 ready-made schemes (Dracula, Nord, Solarized Dark, Gruvbox, One Dark, Rose Pine, Catppuccin Mocha, Tokyo Night, LEGACY, and tuicc's own default), applying all 8 colors at once. Keep pressing F4 until one looks right, then still use Enter on any individual row afterward if you want to tweak just one color from there.
 
 ### Changing what's in the power menu
 

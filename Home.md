@@ -19,7 +19,7 @@ Here lives the documentation for [tuicc](https://github.com/Lshika-linux/tuicc) 
 
 ## Status
 
-tuicc is meant to run as one long-lived process your WM summons and dismisses, not something you relaunch each time — see [Getting Started](Getting-Started#launching-it-with-a-keybind-instead) for the setup. tuicc is also still early and actively changing — pages here reflect the project as of mid August 2026 (control toggles, the MPRIS-based media module with an optional `cava` audio visualizer, a per-window system monitor, VOL/BRI/BAT gauges (`bars`), and a real WiFi/Bluetooth D-Bus-agent connectivity overhaul — passphrase/pairing prompts, forget/hidden-network/radio-power controls, live connection diagnostics — have all landed since). If something here doesn't match what you see in the code, the code is right; open an issue and I'll fix the page.
+tuicc is meant to run as one long-lived process your WM summons and dismisses, not something you relaunch each time — see [Getting Started](Getting-Started#launching-it-with-a-keybind-instead) for the setup. tuicc is also still early and actively changing — pages here reflect the project as of early September 2026 (control toggles, the MPRIS-based media module with an optional `cava` audio visualizer, a per-window system monitor, VOL/BRI/BAT gauges (`bars`), a real WiFi/Bluetooth D-Bus-agent connectivity overhaul — passphrase/pairing prompts, forget/hidden-network/radio-power controls, live connection diagnostics — a fixed/auto-sized layout option alongside the original ratio-only boxes, and stacked/tabbed window-group rendering in the sidebar and preview have all landed since). If something here doesn't match what you see in the code, the code is right; open an issue and I'll fix the page.
 
 ## Elsewhere
 
