@@ -64,6 +64,14 @@ Whichever of these actually moves the selection also updates `ctx.active_module`
 
 **Confirm** looks up a handler for the selected item's `target_kind` in `ACTION_HANDLERS` (built from `actions.py`'s `BASE_HANDLERS` plus whatever modules register — see [Writing a Module](Writing-a-Module#target_kind)) and calls it. **A global shortcut goes through this exact same lookup**, just triggered by a different key check earlier in the loop, with a synthetic `NavItem` standing in for "the thing that's actually selected right now." The handler decides whether tuicc *dismisses* (hides via the WM, process keeps running — see [Architecture: Process lifecycle](Architecture#process-lifecycle-dismiss-vs-quit)) or shows a confirmation prompt first, in both cases; some handlers (connectivity, sessions, control, media) never dismiss at all, since toggling wifi, saving a session, flipping a control toggle, or controlling media playback shouldn't hide the window you're looking at.
 
+## Launcher placement-mode picker
+
+Typing in the launcher claims the keyboard for search text, so ordinary Tab/`previous` navigation is unavailable there anyway — which leaves **Tab and Shift+Tab free to mean something else while you're typing a launcher query**, instead of colliding with anything. They cycle the *placement mode* for whatever you're about to launch: `tiled` → a new stack → a new tab → an existing named group already on the target region (`S1`, `T1`, ...) → `floating`, wrapping in both directions. This mirrors the real `mod4+S`/`mod4+W`-style idiom of turning a focused window into a stack/tab group by hand — except aimed at a window you're about to spawn, onto a workspace you may not even be looking at.
+
+The current mode shows in two places at once while typing: right on the query row (`[mode]`, or a full `[Tab] [● Tiled] [○ Stacked] [○ Tabbed] [○ Floating]` row when the box is wide enough), and in the sidebar's own `" {id} - launching here (into S1) ↑↓"` label next to whichever region is currently targeted. It resets to a sensible default — the target region's own first existing group if it has one, otherwise `tiled` — every time you shift the target region (`Up`/`Down` while typing), since a group label only means something on the workspace it came from.
+
+This is unrelated to `Left`/`Right`, which still cycle between matching app results while typing, same as before.
+
 ## Resize mode
 
 `resize` (`F2` by default) opens a **persistent, two-level session** — a completely separate input-hijack state from normal navigation, structurally the same idea as `typing_mode` (see `main.py`: checked early in the loop, before the normal `confirm`/Tab/arrow-key dispatch, and owning every keypress until you leave it). See [Architecture: Editing the layout from inside tuicc](Architecture#editing-the-layout-from-inside-tuicc) for how the underlying box mutation works; this section covers the key-level behavior.

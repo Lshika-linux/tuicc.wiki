@@ -567,10 +567,12 @@ row = 2
 
 ---
 
-## `[sessions]`
+## `[winrestore]`
+
+**Restoring a saved layout ("load") is currently disabled** — pressing it shows a toast explaining so instead of doing anything. Saving still works normally and writes the same TOML format described here; see the main README's SESSIONS note for why load is switched off (the previous window-layout-reconstruction mechanism didn't hold up on a real multi-workspace layout) and what's planned to replace it. The box you see on screen is still labeled "Sessions" — only the underlying module/file (`winrestore.py`/`modules/winrestore.py`, renamed from `session.py`/`sessions.py`) and this config section's own name changed.
 
 ```toml
-[sessions]
+[winrestore]
 name_1 = "Slot 1"
 name_2 = "Slot 2"
 name_3 = "Slot 3"
@@ -578,6 +580,6 @@ name_3 = "Slot 3"
 
 | Key | Type | Description |
 |---|---|---|
-| `name_1`, `name_2`, `name_3` | string | Display name for each of the sessions module's 3 save/load/delete slots — purely cosmetic, doesn't affect which file a slot actually reads/writes (`~/.config/tuicc/sessions/<N>.toml`). An empty value falls back to `"Slot <N>"`. Editable from inside tuicc too (the `NAME` action on a slot) — doing it that way writes back here for you, same live-editable pattern `[theme]`'s Colors page uses. |
+| `name_1`, `name_2`, `name_3` | string | Display name for each of the module's 3 save/load/delete slots — purely cosmetic, doesn't affect which file a slot actually reads/writes (`~/.config/tuicc/winrestore/<N>.toml`). An empty value falls back to `"Slot <N>"`. Editable from inside tuicc too (the `NAME` action on a slot) — doing it that way writes back here for you, same live-editable pattern `[theme]`'s Colors page uses. |
 
 ---
